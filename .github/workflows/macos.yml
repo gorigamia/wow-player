@@ -1,0 +1,46 @@
+name: WOW Player macOS
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, arch: arm64, cpu: Apple-Silicon }
+          - { runner: macos-15-intel, arch: x86_64, cpu: Intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and test macOS app
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          python -m pip install --only-binary=:all: PyQt6==6.8.1 PyQt6-Qt6==6.8.2 numpy==2.2.6 scipy==1.15.3 pyinstaller==6.16.0 ffmpeg-binaries==1.1.0
+          bash macos/build.sh "${{ matrix.cpu }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.cpu }}
+          path: dist/WOW-Player-macOS-*.zip
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: gh release upload v0.1.0 WOW-Player-macOS-*.zip --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

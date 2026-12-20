@@ -1,4 +1,4 @@
-import json, subprocess as sp, threading, queue, re, math
+import json, subprocess as sp, threading, queue, re, math, sys
 from pathlib import Path
 from urllib.parse import urljoin, urlparse, urlencode
 from urllib.request import urlopen
@@ -11,6 +11,11 @@ except ImportError:
     from PyQt6.QtMultimedia import QAudio as QtAudio
 
 RATE = 48000
+def tool(name):
+    if sys.platform == 'darwin' and getattr(sys, 'frozen', False):
+        return str(Path(sys.executable).parent / name)
+    return name
+
 BANDS = [31,63,125,250,500,1000,2000,4000,8000,16000]
 PROFILES = json.loads(Path(__file__).with_name('profiles.json').read_text())
 EXT = set('flac wav wave mp3 m4a mp4 aac alac opus ogg oga vorbis wma oma aa3 at3 atrac aif aiff ape wv mpc ac3 dts webm mka caf tak tta dsf dff amr mod xm it s3m'.split())
@@ -23,7 +28,7 @@ def probe(src):
     if live(src):
         return dict(item, title=urlparse(src).hostname, codec='RÁDIO')
     try:
-        data = json.loads(sp.check_output(['ffprobe','-v','error','-protocol_whitelist','file',
+        data = json.loads(sp.check_output([tool('ffprobe'),'-v','error','-protocol_whitelist','file',
             '-select_streams','a:0','-show_streams','-show_format','-of','json',src],
             stderr=sp.DEVNULL,timeout=10))
         f, a = data['format'], data['streams'][0]
@@ -88,7 +93,7 @@ def run(fn,*args):
     threading.Thread(target=fn,args=args,daemon=True).start()
 
 def ff(*args):
-    return ['ffmpeg','-nostdin','-hide_banner','-threads','1',*args]
+    return [tool('ffmpeg'),'-nostdin','-hide_banner','-threads','1',*args]
 
 class Scan(QObject):
     progress=pyqtSignal(int,int)

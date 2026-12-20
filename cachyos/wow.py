@@ -565,11 +565,38 @@ class Player(QMainWindow):
         except OSError: pass
         super().closeEvent(e)
 
+def check_bundle():
+    import tempfile, subprocess
+    from audio import probe, ff, tool
+    with tempfile.TemporaryDirectory() as folder:
+        path=str(Path(folder)/'Teste estéreo.flac')
+        subprocess.run(ff('-v','error','-f','lavfi','-i','sine=frequency=440:duration=1',
+                          '-metadata','artist=WOW',path),check=True)
+        d=probe(path)
+        assert d['artist']=='WOW' and d['codec']=='FLAC' and d['seconds']>.9
+        frames=subprocess.check_output(ff('-v','error','-i',path,'-ar','48000','-ac','2','-f','f32le','pipe:1'))
+        assert len(frames)==48000*8
+        w=Player()
+        w.show()
+        app.processEvents()
+        assert len(PROFILES)==26 and not w.grab().isNull()
+        w.preset('AKG K52')
+        import numpy as np
+        assert np.max(w.audio.process(np.frombuffer(frames[:8192],'<f4').reshape(-1,2)))>0
+        w.close()
+        print('OK',tool('ffmpeg'),d['codec'],flush=True)
+
 if __name__=='__main__':
     app=QApplication(sys.argv)
     app.setApplicationName('WOW Player')
     app.setStyle('Fusion')
     app.setStyleSheet(STYLE)
+    if sys.argv[1:]==['--check-bundle']:
+        sys.argv[:]=sys.argv[:1]
+        QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+        QStandardPaths.setTestModeEnabled(True)
+        check_bundle()
+        sys.exit(0)
     w=Player()
     w.show()
     sys.exit(app.exec())
