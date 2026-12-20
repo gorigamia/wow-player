@@ -1,10 +1,26 @@
 # WOW Player
 
-Reprodutor de música para Windows e Linux com forma de onda interativa, equalizador de 10 bandas, 26 perfis de fones e painéis destacáveis. Ouça seus arquivos locais sem internet ou abra uma rádio por URL.
+Reprodutor de música para Windows, macOS e Linux com forma de onda interativa, equalizador de 10 bandas, 26 perfis de fones e painéis destacáveis. Ouça seus arquivos locais sem internet ou abra uma rádio por URL.
 
 ![WOW Player no Linux com o perfil AKG K52 e o osciloscópio estéreo](docs/wow-linux.png)
 
-## Baixar a versão de teste para Linux
+## Baixar o WOW Player 0.1.0 Beta
+
+Escolha a versão para seu computador. Os pacotes de teste não incluem músicas. Depois de abrir o player, adicione uma pasta e dê dois cliques em uma faixa.
+
+| Sistema | Download | Como abrir |
+| --- | --- | --- |
+| Windows x64 | [ZIP portátil](https://github.com/gorigamia/wow-player/releases/download/v0.1.0/WOW-Player-x64.zip) | Extraia a pasta inteira e execute `WOW Player.exe` mantendo as DLLs ao lado dele. |
+| macOS com Apple Silicon (M1 ou posterior) | [ZIP Apple Silicon](https://github.com/gorigamia/wow-player/releases/download/v0.1.0/WOW-Player-macOS-Apple-Silicon.zip) | Extraia e arraste `WOW Player.app` para Aplicativos. |
+| macOS com processador Intel | [ZIP Intel](https://github.com/gorigamia/wow-player/releases/download/v0.1.0/WOW-Player-macOS-Intel.zip) | Extraia e arraste `WOW Player.app` para Aplicativos. |
+| Ubuntu e Debian | [Pacote .deb](https://github.com/gorigamia/wow-player/releases/download/v0.1.0/wow-player_0.1.0-1_all.deb) | Veja os comandos abaixo. |
+| CachyOS e Arch | [Pacote do pacman](https://github.com/gorigamia/wow-player/releases/download/v0.1.0/wow-player-0.1.0-1-any.pkg.tar.zst) | Veja os comandos abaixo. |
+
+### macOS
+
+No menu Apple, abra **Sobre Este Mac** para identificar o processador. Os aplicativos foram empacotados no macOS 15 com assinatura local ad hoc. Sem certificado Developer ID e notarização da Apple, o macOS pode bloquear a primeira abertura. A versão para Mac usa a interface Qt do Linux. Os atalhos podem aparecer com ⌘ no lugar de Ctrl. Veja o [código usado nesta compilação](https://github.com/gorigamia/wow-player/tree/5681256) e o [registro dos testes](https://github.com/gorigamia/wow-player/actions/runs/50645062496).
+
+### Linux
 
 Escolha o pacote do seu sistema na [versão 0.1.0](https://github.com/gorigamia/wow-player/releases/tag/v0.1.0). Os instaladores não incluem músicas. Na pasta do download, execute o comando correspondente. A instalação pode precisar de internet para obter as dependências.
 
@@ -112,6 +128,7 @@ Dentro de deps, execute & "..\bin\atual\WOW Player.exe" --test | Out-Null e cons
 
 
 O teste também verifica a gravação das listas e o reencaixe dos três painéis. Se tone.flac estiver presente em test-output, cria uma cópia de demonstração com tags e capa para verificar a prévia, os filtros e os três temas. Os testes usam arquivos sintéticos.
+
 
 
 
