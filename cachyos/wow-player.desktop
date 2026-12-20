@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=WOW Player
+Comment=Reprodutor de música e rádio com equalizador
+Exec=wow-player %F
+Icon=wow-player
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+MimeType=audio/mpeg;audio/flac;audio/x-wav;audio/ogg;audio/mp4;audio/x-mpegurl;application/x-mpegurl;audio/x-scpls;
+StartupWMClass=WOW Player

@@ -1,0 +1,26 @@
+﻿- [AKG K240 MKII](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/AKG%20K240%20MKII) by oratory1990
+- [AKG K240 Studio](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/AKG%20K240%20Studio) by oratory1990
+- [AKG K361](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/AKG%20K361) by oratory1990
+- [AKG K371](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/AKG%20K371) by oratory1990
+- [AKG K52](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/AKG%20K52) by oratory1990
+- [AKG K72](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/AKG%20K72) by oratory1990
+- [AKG K92](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/AKG%20K92) by oratory1990
+- [Audio-Technica ATH-M20x](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/Audio-Technica%20ATH-M20x) by oratory1990
+- [Audio-Technica ATH-M40x](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/Audio-Technica%20ATH-M40x) by oratory1990
+- [Audio-Technica ATH-M50x](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/Audio-Technica%20ATH-M50x) by oratory1990
+- [Beyerdynamic DT 770 Pro (250 Ohm)](https://github.com/jaakkopasanen/AutoEq/tree/master/results/crinacle/GRAS%2043AG-7%20over-ear/Beyerdynamic%20DT%20770%20Pro%20(250%20Ohm)) by crinacle on GRAS 43AG-7
+- [Beyerdynamic DT 770 Pro (32 Ohm)](https://github.com/jaakkopasanen/AutoEq/tree/master/results/Headphone.com%20Legacy/over-ear/Beyerdynamic%20DT%20770%20Pro%20(32%20Ohm)) by Headphone.com Legacy
+- [Beyerdynamic DT 770 Pro (80 Ohm)](https://github.com/jaakkopasanen/AutoEq/tree/master/results/crinacle/GRAS%2043AG-7%20over-ear/Beyerdynamic%20DT%20770%20Pro%20(80%20Ohm)) by crinacle on GRAS 43AG-7
+- [Beyerdynamic DT 770 Pro](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/Beyerdynamic%20DT%20770%20Pro) by oratory1990
+- [Beyerdynamic DT 990 Pro (250 Ohm)](https://github.com/jaakkopasanen/AutoEq/tree/master/results/crinacle/GRAS%2043AG-7%20over-ear/Beyerdynamic%20DT%20990%20Pro%20(250%20Ohm)) by crinacle on GRAS 43AG-7
+- [Beyerdynamic DT 990 Pro](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/Beyerdynamic%20DT%20990%20Pro) by oratory1990
+- [KZ Sonata (off-off-off-off)](https://github.com/jaakkopasanen/AutoEq/tree/master/results/Jaytiss/in-ear/KZ%20Sonata%20(off-off-off-off)) by Jaytiss
+- [KZ Sonata (off-off-on-on)](https://github.com/jaakkopasanen/AutoEq/tree/master/results/Jaytiss/in-ear/KZ%20Sonata%20(off-off-on-on)) by Jaytiss
+- [KZ Sonata (on-on-off-off)](https://github.com/jaakkopasanen/AutoEq/tree/master/results/Jaytiss/in-ear/KZ%20Sonata%20(on-on-off-off)) by Jaytiss
+- [KZ Sonata (on-on-on-on)](https://github.com/jaakkopasanen/AutoEq/tree/master/results/Jaytiss/in-ear/KZ%20Sonata%20(on-on-on-on)) by Jaytiss
+- [Sennheiser HD 600](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/Sennheiser%20HD%20600) by oratory1990
+- [Sony MDR-7506](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/Sony%20MDR-7506) by oratory1990
+- [Sony WH-1000XM3](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/Sony%20WH-1000XM3) by oratory1990
+- [Sony WH-1000XM4](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/Sony%20WH-1000XM4) by oratory1990
+- [Sony WH-1000XM5](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/Sony%20WH-1000XM5) by oratory1990
+- [Superlux HD 681](https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/Superlux%20HD%20681) by oratory1990

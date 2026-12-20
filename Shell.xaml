@@ -1,0 +1,59 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent" Width="474" Foreground="{DynamicResource ink}" FontFamily="Segoe UI" UseLayoutRounding="True" AllowDrop="True">
+ <Window.Resources>
+  
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="{DynamicResource ink}"/>
+   <Setter Property="Height" Value="27"/>
+   <Setter Property="MinWidth" Value="29"/>
+   <Setter Property="Padding" Value="7,0"/>
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="Button">
+     <Border x:Name="rim" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource buttonRadius}" Padding="{TemplateBinding Padding}">
+      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="rim" Property="Background" Value="{DynamicResource hover}"/><Setter TargetName="rim" Property="BorderBrush" Value="{DynamicResource accent}"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="rim" Property="Background" Value="{DynamicResource lcd}"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+  <Style x:Key="icon" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="14"/></Style>
+  <Style x:Key="chip" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{DynamicResource hover}"/><Setter Property="BorderBrush" Value="{DynamicResource edge}"/></Style>
+  <Style TargetType="Slider">
+   <Setter Property="IsMoveToPointEnabled" Value="True"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="Slider">
+     <Grid Background="Transparent">
+      <Border x:Name="rail" Height="5" CornerRadius="2" Background="{DynamicResource lcd}" BorderThickness="1" BorderBrush="{DynamicResource edge}"/>
+      <Track x:Name="PART_Track">
+       <Track.DecreaseRepeatButton><RepeatButton IsHitTestVisible="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border x:Name="fill" Background="{DynamicResource accent}" Height="3" CornerRadius="2"/><ControlTemplate.Triggers><DataTrigger Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType=Slider}}" Value="Vertical"><Setter TargetName="fill" Property="Height" Value="Auto"/><Setter TargetName="fill" Property="Width" Value="3"/></DataTrigger></ControlTemplate.Triggers></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+       <Track.Thumb><Thumb Width="12" Height="12" Cursor="Hand"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Stroke="{DynamicResource ink}"><Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="{DynamicResource inkColor}"/><GradientStop Color="{DynamicResource baseColor}" Offset="1"/></LinearGradientBrush></Ellipse.Fill></Ellipse></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      </Track>
+     </Grid>
+     <ControlTemplate.Triggers><Trigger Property="Orientation" Value="Vertical"><Setter TargetName="rail" Property="Height" Value="Auto"/><Setter TargetName="rail" Property="Width" Value="5"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <Border Background="{DynamicResource glass}" CornerRadius="{DynamicResource windowRadius}" BorderBrush="{DynamicResource edge}" BorderThickness="1" ClipToBounds="True">
+  
+  <DockPanel>
+   <Grid Name="Header" DockPanel.Dock="Top" Height="32" Background="Transparent" Margin="12,0,6,0">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <Path Fill="{DynamicResource accent}" Data="M0,6h3v7h-3Z M5,2h3v15h-3Z M10,0h3v19h-3Z M15,5h3v9h-3Z"/>
+     <TextBlock Name="Caption" Margin="9,0" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="12" Width="154" TextTrimming="CharacterEllipsis"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Name="Actions"/>
+   </Grid>
+   <Grid Name="Body" Margin="12,0,12,10"/>
+  </DockPanel>
+ </Border>
+</Window>
+
+
+

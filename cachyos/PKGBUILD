@@ -1,0 +1,17 @@
+pkgname=wow-player
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="WOW Player — música local, rádio e perfis para fones"
+arch=('any')
+license=('custom')
+depends=('python' 'python-pyqt6' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'qt6-svg' 'python-numpy' 'python-scipy' 'ffmpeg')
+options=('!strip' '!debug')
+package() {
+    cd "$startdir"
+    install -Dm755 wow-player "$pkgdir/usr/bin/wow-player"
+    install -Dm644 wow-player.desktop "$pkgdir/usr/share/applications/wow-player.desktop"
+    install -Dm644 wow.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/wow-player.svg"
+    install -Dm644 -t "$pkgdir/usr/share/wow-player" audio.py visual.py wow.py profiles.json wow.svg
+    install -Dm644 -t "$pkgdir/usr/share/licenses/wow-player" AutoEq-LICENSE.txt
+    install -Dm644 -t "$pkgdir/usr/share/doc/wow-player" Perfis.md README.md
+}
