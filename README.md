@@ -4,13 +4,13 @@ Reprodutor de música para Windows, macOS e Linux com forma de onda interativa, 
 
 ![WOW Player no Linux com o perfil AKG K52 e o osciloscópio estéreo](docs/wow-linux.png)
 
-## Baixar o WOW Player 0.1.0 Beta
+## Baixar o WOW Player
 
 Escolha a versão para seu computador. Os pacotes de teste não incluem músicas. Depois de abrir o player, adicione uma pasta e dê dois cliques em uma faixa.
 
 | Sistema | Download | Como abrir |
 | --- | --- | --- |
-| Windows x64 | [ZIP portátil](https://github.com/gorigamia/wow-player/releases/download/v0.1.0/WOW-Player-x64.zip) | Extraia a pasta inteira e execute `WOW Player.exe` mantendo as DLLs ao lado dele. |
+| Windows x64 | [ZIP portátil 0.2.0 Beta](https://github.com/gorigamia/wow-player/releases/download/v0.2.0/WOW-Player-x64.zip) | Extraia a pasta inteira e execute `WOW Player.exe` mantendo as DLLs ao lado dele. |
 | macOS com Apple Silicon (M1 ou posterior) | [ZIP Apple Silicon](https://github.com/gorigamia/wow-player/releases/download/v0.1.0/WOW-Player-macOS-Apple-Silicon.zip) | Extraia e arraste `WOW Player.app` para Aplicativos. |
 | macOS com processador Intel | [ZIP Intel](https://github.com/gorigamia/wow-player/releases/download/v0.1.0/WOW-Player-macOS-Intel.zip) | Extraia e arraste `WOW Player.app` para Aplicativos. |
 | Ubuntu e Debian | [Pacote .deb](https://github.com/gorigamia/wow-player/releases/download/v0.1.0/wow-player_0.1.0-1_all.deb) | Veja os comandos abaixo. |
@@ -47,8 +47,11 @@ Player local para Windows x64, feito com C# e WPF. Execute bin\WOW Player.exe ma
 ## Janela, visor e rádio
 
 - Arraste as bordas ou os cantos do console e dos módulos flutuantes. F10 maximiza o conjunto na área útil e restaura a disposição anterior.
-- V alterna entre espectro e osciloscópios. No menu Visor, escolha a precisão e a ampliação. F11 abre o visor em tela cheia.
-- Em Rádio (Ctrl+L), cole um endereço HTTP ou HTTPS de transmissão, lista M3U/PLS ou HLS. Páginas de sites e transmissões protegidas podem falhar. O player tenta BASS e, se necessário, FFmpeg.
+- **V** alterna entre espectro e oito modos de osciloscópio, incluindo sobreposição, centro/laterais e canais isolados. **Visor** permite configurar grade, sincronização, amplitude e janela de tempo de 5 a 40 ms, limitada pelas amostras disponíveis. **F11** abre o visor em tela cheia. O contador mede atualizações do desenho por segundo durante a reprodução. Em Ctrl+P é possível escolher um limite de 15 a 120 FPS.
+- **Rádios** começa sem estações. Uma lista pessoal existente é mantida. Para ouvir, dê dois cliques ou selecione **Ouvir**. O quadrado no botão central interrompe o áudio. Anterior e próxima alternam as estações.
+- Em **Rádios → Radio Browser**, pesquise por nome, gênero ou país (BR, PT etc.). A busca envia os filtros ao [Radio Browser](https://api.radio-browser.info/) e mostra até 50 resultados. **Adicionar** salva a seleção sem conectar. **Adicionar e ouvir** também inicia a reprodução.
+- **+ Rádio** (Ctrl+L) aceita endereço HTTP ou HTTPS direto e listas M3U, M3U8, PLS, ASX ou XSPF. Para HLS, cole a URL do manifesto. **Importar** abre listas locais de endereços. Páginas de sites, imagens e conteúdo protegido não são transmissões. O player usa FFmpeg quando habilitado e disponível, com BASS como alternativa.
+- **Editar** permite escolher nome e logo (PNG, JPEG ou BMP). A lista é gravada em `%LOCALAPPDATA%\WOW Player\radios.json`, incluindo o endereço completo. Evite links com credenciais. O bitrate exibido durante a reprodução é informado pela rádio ou estimado pelo decodificador, quando disponível.
 - O player exibe os dados enviados pela emissora. Se faltar a capa, a busca opcional envia artista e título da transmissão ao catálogo da Apple. Desmarque a opção ao abrir a rádio para evitar essa consulta. Sem identificação suficiente ou correspondência, a capa pode ficar vazia.
 
 ## Pitch, fones e sugestão de EQ

@@ -98,6 +98,10 @@ partial class Player {
         Dictionary<Window,Rect> group=null;
         Rect[] targets=null;
         bool dragging=false;
+        bool free=false;
+        var frame=new PointerFrame<Vector>(delta=>{
+            if(group!=null && !maximized)MoveGroup(group,delta,targets,free||!prefs.Snap);
+        });
         header.ToolTip=p==main?"Arraste o conjunto • Ctrl para mover só o console":"Arraste para separar • Dois cliques para alternar o encaixe";
         header.MouseLeftButtonDown+=(s,e)=>{
             if(e.ClickCount==2){
@@ -115,7 +119,7 @@ partial class Player {
             if(e.LeftButton!=MouseButtonState.Pressed){header.ReleaseMouseCapture();return;}
             // Always use the original pointer position, so snapping never accumulates.
             Vector delta=fromPixels.Transform(header.PointToScreen(e.GetPosition(header))-start);
-            bool free=(Keyboard.Modifiers&ModifierKeys.Control)!=0;
+            free=(Keyboard.Modifiers&ModifierKeys.Control)!=0;
             if(!dragging){
                 if(Math.Abs(delta.X)<SystemParameters.MinimumHorizontalDragDistance &&
                    Math.Abs(delta.Y)<SystemParameters.MinimumVerticalDragDistance)return;
@@ -138,13 +142,13 @@ partial class Player {
                 targets=visible.Where(w=>!group.ContainsKey(w)).Select(Bounds).ToArray();
                 dragging=true;
             }
-            MoveGroup(group,delta,targets,free||!prefs.Snap);
+            frame.Queue(delta);
             e.Handled=true;
         };
         header.MouseLeftButtonUp+=(s,e)=>{
             if(header.IsMouseCaptured){header.ReleaseMouseCapture();e.Handled=true;}
         };
-        header.LostMouseCapture+=(s,e)=>{dragging=false;group=null;targets=null;};
+        header.LostMouseCapture+=(s,e)=>{frame.Flush();dragging=false;group=null;targets=null;};
     }
 }
 

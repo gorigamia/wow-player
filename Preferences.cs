@@ -155,7 +155,7 @@ partial class Player {
         check("Mover os módulos conectados junto com o console",o.Group,v=>o.Group=v);
         check("Exibir espectro em tempo real",o.Spectrum,v=>o.Spectrum=v);
         check("Mostrar forma de onda",o.Wave,v=>o.Wave=v);
-        range("Atualizações por segundo",15,60,o.Fps,v=>o.Fps=v);
+        range("Atualizações por segundo",15,120,o.Fps,v=>o.Fps=v);
         note("F10 maximiza o player. F11 abre o visor em tela cheia. V alterna os modos.");
         section("Biblioteca");
         check("Registrar reproduções neste computador",o.History,v=>o.History=v);

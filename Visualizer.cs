@@ -21,51 +21,12 @@ partial class Audio {
     }
 }
 
-class ScopeView:FrameworkElement {
-    public readonly float[] Samples=new float[4096*16];
-    public int Count,Channels,Mode,Start;
-    public double Gain=1;
-    public static int Trigger(float[] values,int count,int stride){
-        for(int i=1;i<count/3;i++)if(values[(i-1)*stride]<=0 && values[i*stride]>0)return i;
-        return 0;
-    }
-    protected override void OnRender(DrawingContext dc){
-        double w=ActualWidth,h=ActualHeight;
-        if(w<2 || h<2)return;
-        var accent=(Brush)FindResource("accent");
-        var ink=(Brush)FindResource("ink");
-        var grid=new Pen((Brush)FindResource("edge"),.7);
-        dc.DrawLine(grid,new Point(0,h/2),new Point(w,h/2));
-        if(Count<3)return;
-        int tracks=Mode==2?2:1;
-        int length=Math.Min(Count-Start,Count*2/3);
-        int steps=Math.Min(length,Math.Max(160,(int)w*2));
-        if(Mode==3)steps=length;
-        for(int c=0;c<tracks;c++){
-            var shape=new StreamGeometry();
-            using(var path=shape.Open()){
-                for(int i=0;i<steps;i++){
-                    int offset=(Start+i*(length-1)/(steps-1))*Channels;
-                    double l=Samples[offset]*Gain,r=Channels>1?Samples[offset+1]*Gain:l;
-                    double x=w*i/(steps-1),y;
-                    if(Mode==3){
-                        double size=.34*Math.Min(w,h);
-                        x=w/2+(l-r)*size;y=h/2-(l+r)*size;
-                    }else{
-                        double v=Mode==1?(l+r)*.5:Mode==4?(l-r)*.5:c==0?l:r;
-                        y=h/tracks*(c+.5-.48*v);
-                    }
-                    if(i==0)path.BeginFigure(new Point(x,y),false,false);
-                    else path.LineTo(new Point(x,y),true,false);
-                }
-            }
-            shape.Freeze();
-            dc.DrawGeometry(null,new Pen(c==0?accent:ink,h>100?1.7:1.15),shape);
-        }
-    }
-}
 partial class Player {
-    static readonly string[] styles={"Espectro","Osciloscópio • soma","Estéreo • L/R","Fase • XY","Diferença • L−R"};
+    static readonly string[] styles={"Espectro","Osciloscópio • soma","Estéreo • L/R","Fase • XY","Diferença • L−R",
+        "Sobreposição • L + R","Centro e laterais • M/S","Canal esquerdo","Canal direito"};
+    TextBlock meter;
+    long fpsStart;
+    int frames;
     Window visualizer;
     TextBlock visualTitle;
     Border[] bigBars;
@@ -75,6 +36,7 @@ partial class Player {
     int lastRate,lastResolution;
     bool rendering;
     long deadline,seekDue;
+    long lastFrame;
     void SetupScopes(){
         miniSpectrum=Find<UniformGrid>("Spectrum");
         var parent=(Grid)miniSpectrum.Parent;
@@ -93,21 +55,34 @@ partial class Player {
             item.Click+=(s,e)=>SelectScope(index);menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
+        var precision=new MenuItem{Header="Precisão"};
+        var amplitude=new MenuItem{Header="Amplitude"};
+        var span=new MenuItem{Header="Janela de tempo"};
+        menu.Items.Add(precision);menu.Items.Add(amplitude);menu.Items.Add(span);
         foreach(int size in new[]{2048,4096,8192}){
             int n=size;
             var item=new MenuItem{Header="FFT "+size+" • "+size/2+" amostras",IsChecked=prefs.Resolution==size};
-            item.Click+=(s,e)=>prefs.Resolution=n;menu.Items.Add(item);
+            item.Click+=(s,e)=>prefs.Resolution=n;precision.Items.Add(item);
         }
         foreach(int gain in new[]{1,2,4}){
             int value=gain;
             var item=new MenuItem{Header="Amplitude ×"+gain,IsChecked=prefs.ScopeGain==gain};
-            item.Click+=(s,e)=>prefs.ScopeGain=value;menu.Items.Add(item);
+            item.Click+=(s,e)=>prefs.ScopeGain=value;amplitude.Items.Add(item);
         }
+        foreach(int ms in new[]{0,5,10,20,40}){
+            var item=new MenuItem{Header=ms==0?"Automática":ms+" ms",IsChecked=prefs.ScopeMs==ms};
+            item.Click+=(s,e)=>prefs.ScopeMs=ms;span.Items.Add(item);
+        }
+        var grid=new MenuItem{Header="Grade",IsChecked=prefs.ScopeGrid};
+        grid.Click+=(s,e)=>prefs.ScopeGrid=!prefs.ScopeGrid;menu.Items.Add(grid);
+        var sync=new MenuItem{Header="Estabilizar pelo cruzamento do zero",IsChecked=prefs.ScopeSync};
+        sync.Click+=(s,e)=>prefs.ScopeSync=!prefs.ScopeSync;menu.Items.Add(sync);
         var full=new MenuItem{Header="Tela cheia • F11"};
         full.Click+=(s,e)=>ToggleVisualizer();menu.Items.Add(full);menu.IsOpen=true;
     }
     void SelectScope(int index){
         prefs.Scope=index%styles.Length;prefs.Spectrum=true;
+        if(meter!=null){meter.Text=styles[prefs.Scope];fpsStart=0;}
         UpdateScope();RefreshCadence();
     }
     void UpdateScope(){
@@ -121,7 +96,8 @@ partial class Player {
     }
     void SetRendering(bool on){
         if(rendering==on)return;
-        rendering=on;deadline=seekDue=0;
+        rendering=on;deadline=seekDue=lastFrame=fpsStart=0;frames=0;
+        if(!on && meter!=null)meter.Text="Pausado";
         if(on)CompositionTarget.Rendering+=RenderFrame;
         else CompositionTarget.Rendering-=RenderFrame;
     }
@@ -129,32 +105,45 @@ partial class Player {
         long now=((RenderingEventArgs)args).RenderingTime.Ticks;
         if(now+TimeSpan.TicksPerMillisecond<deadline)return;
         long step=TimeSpan.TicksPerSecond/Math.Max(1,prefs.Fps);
-        if(resizing || (visualizer==null && !prefs.Spectrum))step=Math.Max(step,TimeSpan.TicksPerSecond/24);
+        if(resizing)step=Math.Max(step,TimeSpan.TicksPerSecond/24);
         deadline=deadline==0 || now-deadline>step?now+step:deadline+step;
         if(visualizer==null && !radioActive && now>=seekDue){
             seekDue=now+TimeSpan.TicksPerMillisecond*30;
             UpdateProgress(audio.Position);
         }
-        UpdateSpectrum();
+        double dt=lastFrame==0?1.0/prefs.Fps:(now-lastFrame)/(double)TimeSpan.TicksPerSecond;
+        lastFrame=now;
+        if(UpdateSpectrum(Math.Min(.2,dt)) && meter!=null){
+            if(fpsStart==0){fpsStart=now;frames=0;}
+            else frames++;
+            if(now-fpsStart>=TimeSpan.TicksPerSecond){
+                double fps=frames*(double)TimeSpan.TicksPerSecond/(now-fpsStart);
+                meter.Text=styles[prefs.Scope]+"    •    "+fps.ToString("0")+" FPS";
+                fpsStart=now;frames=0;
+            }
+        }
     }
     void UpdateProgress(double position){
         if(visualizer==null && !Seek.IsMouseCaptureWithin && !wave.IsMouseCaptured){
             updating=true;Seek.Value=position;updating=false;
         }
     }
-    void UpdateSpectrum(){
-        if(!audio.Loaded || (!prefs.Spectrum && visualizer==null))return;
+    bool UpdateSpectrum(double dt=0){
+        if(!audio.Loaded || (!prefs.Spectrum && visualizer==null))return false;
         int size=prefs.Resolution;
         bool liveGraph=visualizer==null && radioScope.Visibility==Visibility.Visible;
         if(prefs.Scope!=0 || liveGraph){
             var scope=liveGraph?radioScope:largeScope??smallScope;
-            int n=audio.Capture(scope.Samples,size/2);
-            if(n<8)return;
+            int span=audio.SampleRate*prefs.ScopeMs/1000;
+            int n=audio.Capture(scope.Samples,Math.Min(4096,Math.Max(size/2,span*3/2)));
+            if(n<8)return false;
             scope.Count=n;scope.Channels=audio.Channels;scope.Mode=Math.Max(1,prefs.Scope);scope.Gain=prefs.ScopeGain;
-            scope.Start=ScopeView.Trigger(scope.Samples,n,scope.Channels);
-            scope.InvalidateVisual();if(!liveGraph)return;
+            scope.Start=prefs.ScopeSync && prefs.Scope!=3?ScopeView.Trigger(scope.Samples,n,scope.Channels):0;
+            scope.Span=span;scope.GridLines=prefs.ScopeGrid;
+            bool drawn=scope.Refresh();
+            if(!liveGraph)return drawn;
         }
-        if(!audio.SpectrumData(fft,size))return;
+        if(!audio.SpectrumData(fft,size))return false;
         if(lastRate!=audio.SampleRate || lastResolution!=size){
             lastRate=audio.SampleRate;lastResolution=size;
             for(int i=0;i<bars.Length;i++){
@@ -162,15 +151,17 @@ partial class Player {
                 binEnds[i]=Math.Min(size/2,Math.Max(i==0?2:binEnds[i-1]+1,(int)(hz*size/lastRate)));
             }
         }
+        double decay=120*(dt>0?dt:1.0/prefs.Fps);
         int start=1;
         for(int i=0;i<bars.Length;i++){
             double peak=0;
             while(start<binEnds[i])peak=Math.Max(peak,fft[start++]);
-            double level=Math.Max(levels[i]-120.0/prefs.Fps,Math.Min(29,2+Math.Log10(1+peak*200)*14));
+            double level=Math.Max(levels[i]-decay,Math.Min(29,2+Math.Log10(1+peak*200)*14));
             levels[i]=level;
             if(bigBars!=null)((ScaleTransform)bigBars[i].RenderTransform).ScaleY=Math.Max(.005,(level-2)/27);
             else if(Math.Abs(bars[i].ScaleY*29-level)>.1)bars[i].ScaleY=level/29;
         }
+        return true;
     }
     void ToggleVisualizer(){
         if(visualizer!=null){visualizer.Close();return;}
@@ -179,7 +170,12 @@ partial class Player {
         foreach(string key in new[]{"ink","accent","edge"})window.Resources[key]=main.Win.Resources[key];
         var root=new DockPanel{Margin=new Thickness(55)};
         visualTitle=new TextBlock{Text=current<0&&!radioActive?"WOW Player":main.Win.Title,FontSize=32,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=(Brush)main.Win.Resources["ink"]};
-        DockPanel.SetDock(visualTitle,Dock.Top);root.Children.Add(visualTitle);
+        var header=new DockPanel();
+        meter=new TextBlock{Text=styles[prefs.Scope],VerticalAlignment=VerticalAlignment.Center,
+            Foreground=(Brush)main.Win.Resources["accent"],FontSize=15,Margin=new Thickness(16,0,0,0)};
+        DockPanel.SetDock(meter,Dock.Right);header.Children.Add(meter);header.Children.Add(visualTitle);
+        DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
+        fpsStart=0;
         var help=new TextBlock{Text="WOW PLAYER    /    V alterna o visor    •    Botão direito para ajustes    •    Esc para voltar",Margin=new Thickness(0,20,0,0),
             FontSize=14,Foreground=(Brush)main.Win.Resources["muted"]};
         DockPanel.SetDock(help,Dock.Bottom);root.Children.Add(help);
@@ -202,7 +198,7 @@ partial class Player {
         };
         window.MouseRightButtonUp+=(s,e)=>ScopeMenu();
         window.MouseDoubleClick+=(s,e)=>window.Close();
-        window.Closed+=(s,e)=>{visualizer=null;visualTitle=null;bigBars=null;fullSpectrum=null;largeScope=null;RefreshCadence();};
+        window.Closed+=(s,e)=>{visualizer=null;visualTitle=null;meter=null;bigBars=null;fullSpectrum=null;largeScope=null;RefreshCadence();};
         UpdateScope();window.Show();RefreshCadence();
     }
 }

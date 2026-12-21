@@ -17,6 +17,17 @@ partial class Player {
     Grid wave;
     int elapsedSecond=-1;
     TextBlock elapsedText;
+    bool pendingSeek;
+    void RequestSeek(double seconds,bool dragging){
+        if(updating || !audio.Loaded || radioActive)return;
+        pendingSeek=dragging;
+        if(!dragging)audio.Position=seconds;
+    }
+    void CommitSeek(){
+        if(!pendingSeek)return;
+        pendingSeek=false;
+        if(audio.Loaded && !radioActive)audio.Position=Seek.Value;
+    }
     readonly TranslateTransform cursorOffset=new TranslateTransform();
     // Accessed only from the serial waveform worker. 96 x 640 floats = 240 KiB.
     readonly Dictionary<string,float[]> waveCache=new Dictionary<string,float[]>(StringComparer.OrdinalIgnoreCase);
@@ -39,6 +50,8 @@ partial class Player {
                 Scrub(e.GetPosition(wave).X);
         };
         wave.MouseLeftButtonUp+=(s,e)=>wave.ReleaseMouseCapture();
+        wave.LostMouseCapture+=(s,e)=>CommitSeek();
+        Seek.AddHandler(Mouse.LostMouseCaptureEvent,new MouseEventHandler((s,e)=>CommitSeek()),true);
         wave.SizeChanged+=(s,e)=>{Progress(Seek.Value);if(!resizing)DrawWave();};
     }
     void Scrub(double x) {
@@ -56,6 +69,7 @@ partial class Player {
         cursorOffset.X=Math.Max(0,x-1);
     }
     void StopWave() {
+        pendingSeek=false;
         if(scan!=null) {scan.Cancel();scan.Dispose();scan=null;}
         lastPeaks=null;
         wave.ReleaseMouseCapture();

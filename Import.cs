@@ -77,6 +77,9 @@ partial class Player {
         if(paths.Length==0)return;
         await importQueue.WaitAsync();
         try{
+            if(paths.Length==1 && Station.Playlist(paths[0]) && (stationMode || !IsPlaylist(paths[0]))){
+                await ImportStationFile(paths[0]);return;
+            }
             foreach(string playlist in paths.Where(IsPlaylist))
                 await ImportAsync(new[]{playlist},play,true);
             var music=paths.Where(p=>!IsPlaylist(p)).ToArray();
@@ -115,7 +118,14 @@ partial class Player {
                 }
                 return results;
             },token);
-            if(paths.Count==0){Status("Nenhum arquivo local compatível encontrado.");return;}
+            token.ThrowIfCancellationRequested();
+            if(paths.Count==0){
+                if(isList && File.Exists(input[0]) && new FileInfo(input[0]).Length<=1048576 &&
+                    File.ReadLines(input[0]).Any(line=>Station.Valid(line.Trim()))){
+                    await ImportStationFile(input[0]);return;
+                }
+                Status("Nenhum arquivo local compatível encontrado.");return;
+            }
             var todo=paths;
             if(isList){
                 var existing=new HashSet<string>(files,StringComparer.OrdinalIgnoreCase);
@@ -124,7 +134,7 @@ partial class Player {
             bool startNew=!background && !isList && (!audio.Loaded || play && input.Length==1 && !Directory.Exists(input[0]));
             bar.IsIndeterminate=false;
             int total=todo.Count;
-            if(!isList && !background){group=null;search.Clear();Tab(false);}
+            if(!isList && !background && (play || !stationMode)){group=null;search.Clear();Tab(false);}
             try{
                 for(int pos=0;pos<total;){
                     token.ThrowIfCancellationRequested();
@@ -146,7 +156,7 @@ partial class Player {
                         row.Star=favorites.Contains(row.FileName)?"★":"";
                         files.Add(row.FileName);rows.Add(row);
                     }
-                    if(pos==0 && startNew)Start(first,play);
+                    if(pos==0 && startNew && (play || !radioActive))Start(first,play);
                     pos+=batch.Count;bar.Value=100.0*pos/total;
                     title.Text=String.Format("Lendo tags   {0}%   ·   {1} de {2}",(int)bar.Value,pos,total);
                     if(progress!=null)progress(window,(int)bar.Value);
@@ -162,7 +172,8 @@ partial class Player {
             title.Text="100%   ·   "+paths.Count+" arquivo(s)";
             bar.Value=100;detail.Text=isList?"Playlist carregada":"Leitura concluída";
             cancel.Visibility=Visibility.Collapsed;
-            if(show)await Task.Delay(450);
+            // Finish immediately so opening another file doesn't wait behind this dialog.
+            if(show)await Dispatcher.Yield(DispatcherPriority.Background);
         }finally{
             importing=null;
             if(show)window.Close();

@@ -76,6 +76,7 @@ partial class Player {
         layout.RowDefinitions.Add(new RowDefinition());
         layout.Children.Add(deck);Grid.SetRow(modules,1);layout.Children.Add(modules);
         main.Body.Children.Add(layout);
+        main.Body.SizeChanged+=(s,e)=>{if(e.WidthChanged)FitColumns(e.NewSize.Width);};
         main.DoubleClick=Zoom;
         palette=main.Add("\uE790","Tema",Colorize,true);
         for(int j=0;j<3;j++){
@@ -104,7 +105,7 @@ partial class Player {
             detach[i]=panels[i].Add("\uE8A7","Destacar painel",()=>Float(i),true);
         }
         BuildMini();
-        radioButton=main.Add("Rádio","Rádio web • Ctrl+L",RadioDialog);
+        radioButton=main.Add("Rádios","Minhas rádios • Adicionar com Ctrl+L",ShowStations);
         scopeButton=main.Add("Visor","Escolher visualização • V",ScopeMenu);
         settingsButton=main.Add("\uE713","Preferências • Ctrl+P",Preferences,true);
         layoutButton=main.Add("\uE8A9","Organizar janelas • F7",SwitchLayout,true);
@@ -122,10 +123,37 @@ partial class Player {
         p.Win.Top=main.Win.Top+180;
         ArrangePanels();
     }
+    void FitColumns(double available){
+        if(compact || available<=0)return;
+        var cols=modules.ColumnDefinitions;
+        int fixedSides=0;
+        double spare=available;
+        for(int i=0;i<3;i++){
+            var col=cols[i*2];
+            if(col.MinWidth==0 || col.Width.IsStar)continue;
+            spare-=col.MinWidth+6;
+            fixedSides++;
+        }
+        for(int i=0;i<3;i++){
+            var col=cols[i*2];
+            if(col.Width.IsStar)spare-=col.MinWidth;
+        }
+        for(int i=0;i<3;i++){
+            var col=cols[i*2];
+            if(col.MinWidth==0 || col.Width.IsStar){col.MaxWidth=Double.PositiveInfinity;continue;}
+            double other=0;
+            if(fixedSides==2){
+                var opposite=cols[i==0?4:0];
+                other=Math.Min(Math.Max(0,opposite.Width.Value-opposite.MinWidth),Math.Max(0,spare*.5));
+            }
+            col.MaxWidth=col.MinWidth+Math.Max(0,spare-other);
+        }
+    }
     void ArrangePanels(){
         for(int i=0;i<3;i++){
             double w=modules.ColumnDefinitions[2*i].ActualWidth;
-            if(w>0 && i!=1 && !modules.ColumnDefinitions[2*i].Width.IsStar)widths[i]=w;
+            if(w>0 && i!=1 && !modules.ColumnDefinitions[2*i].Width.IsStar && modules.ColumnDefinitions[2*i].Width.Value>0)
+                widths[i]=modules.ColumnDefinitions[2*i].Width.Value;
         }
         modules.Children.Clear();
         int last=-1;
@@ -154,6 +182,7 @@ partial class Player {
             }
             Grid.SetColumn(hosts[i],2*i);modules.Children.Add(hosts[i]);prev=i;
         }
+        FitColumns(main.Body.ActualWidth);
         if(!compact && !maximized)main.Win.Height=last<0?ConsoleHeight:fullHeight;
         SizeDeck();
         layoutButton.ToolTip=floating.Any(x=>x)?"Unificar painéis • F7":"Separar janelas • F7";

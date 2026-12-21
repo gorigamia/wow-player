@@ -20,10 +20,11 @@ class TrackRow:INotifyPropertyChanged {
     public double Db;
     string searchIndex;
     public bool Matches(string term){
-        if(Original.searchIndex==null)Original.searchIndex=Title+" "+Artist+" "+Album;
-        return Original.searchIndex.IndexOf(term,StringComparison.CurrentCultureIgnoreCase)>=0;
+        if(Original.searchIndex==null)Original.searchIndex=Title+" "+Artist+" "+Album+" "+Codec+" "+Year;
+        return Original.searchIndex.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0;
     }
     public string FileName {get;set;}
+    public string Folder {get;private set;}
     public string Title {get;set;}
     public string Artist {get;set;}
     public string Album {get;set;}
@@ -48,6 +49,7 @@ class TrackRow:INotifyPropertyChanged {
     public void Update(){if(PropertyChanged!=null)PropertyChanged(this,new PropertyChangedEventArgs(""));}
     public TrackRow(string path) {
         FileName=path;Title=Path.GetFileNameWithoutExtension(path);
+        Folder=Path.GetDirectoryName(path)??"";
         Codec=Path.GetExtension(path).TrimStart('.').ToUpperInvariant();
         Original=this;
         Year=Number=Artist=Album=Bits=Rate=Kbps=Gain=Length="—";
@@ -85,6 +87,7 @@ partial class Player {
     readonly DataGrid list=new DataGrid();
     readonly TreeView tree=new TreeView();
     readonly TextBox search=new TextBox();
+    readonly TextBlock searchHint=new TextBlock{Text="Buscar na fila…",Opacity=.7,Margin=new Thickness(8,5,0,0),IsHitTestVisible=false};
     readonly DispatcherTimer searchDelay=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(130)};
     readonly TextBlock count=new TextBlock();
     readonly HashSet<string> extensions=new HashSet<string>(Formats.Split(';').Select(x=>x.Substring(1)),StringComparer.OrdinalIgnoreCase);
@@ -115,14 +118,21 @@ partial class Player {
         search.SetResourceReference(Control.BackgroundProperty,"lcd");
         search.SetResourceReference(Control.ForegroundProperty,"ink");
         search.SetResourceReference(Control.BorderBrushProperty,"edge");
-        search.Padding=new Thickness(6,3,6,3);search.ToolTip="Buscar título, artista ou álbum";
+        search.Padding=new Thickness(6,3,6,3);search.ToolTip="Buscar título, artista, álbum, formato ou ano";
         searchDelay.Tick+=(s,e)=>Filter();
         search.TextChanged+=(s,e)=>{
             if(rows.Count<500 || search.Text.Length==0)Filter();
             else {searchDelay.Stop();searchDelay.Start();}
         };
         var field=new Grid{MaxWidth=235,HorizontalAlignment=HorizontalAlignment.Right,Width=182};
-        var hint=new TextBlock{Text="Buscar na fila…",Opacity=.7,Margin=new Thickness(8,5,0,0),IsHitTestVisible=false};
+        box.SizeChanged+=(s,e)=>{
+            if(!e.WidthChanged)return;
+            double width=e.NewSize.Width;
+            field.Width=Math.Max(105,Math.Min(182,width-190));
+            count.Visibility=width<455?Visibility.Collapsed:Visibility.Visible;
+            queue.Caption.Visibility=width<340?Visibility.Collapsed:Visibility.Visible;
+        };
+        var hint=searchHint;
         search.TextChanged+=(s,e)=>hint.Visibility=search.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
         field.Children.Add(search);field.Children.Add(hint);DockPanel.SetDock(field,Dock.Right);tools.Children.Add(field);tools.Children.Add(count);
         SetupTabs(tools);
@@ -161,8 +171,12 @@ partial class Player {
             if(audio.State!=ManagedBass.PlaybackState.Playing && SelectedIndex()!=current)Start(SelectedIndex(),false);
         };
         list.MouseDoubleClick+=(s,e)=>{
-            if(ItemsControl.ContainerFromElement(list,e.OriginalSource as DependencyObject) is DataGridRow)
-                Start(SelectedIndex());
+            if(!(ItemsControl.ContainerFromElement(list,e.OriginalSource as DependencyObject) is DataGridRow)
+                || list.CurrentColumn==list.Columns[0])return;
+            int selected=SelectedIndex();
+            if(selected==current && audio.Loaded && !radioActive && audio.State!=ManagedBass.PlaybackState.Playing)
+                PlayPause();
+            else Start(selected);
         };
         list.PreviewKeyDown+=(s,e)=>{
             if(e.Key==Key.Delete)Remove();
@@ -170,10 +184,11 @@ partial class Player {
             else return;
             e.Handled=true;
         };
-        box.Children.Add(list);queue.Body.Children.Add(box);
+        BuildStations(box);queue.Body.Children.Add(box);
         Tab(false);
     }
     void Tab(bool fav,string title=null){
+        if(stationMode)StationView(false);
         activeList=title;onlyFav=fav;
         BindPlaylist();
         Mark(allTab,!fav && title==null);Mark(favTab,fav);
@@ -187,8 +202,10 @@ partial class Player {
     }
     void Filter(){
         searchDelay.Stop();
+        if(stationMode){StationFilter();return;}
         string term=search.Text.Trim();
-        list.Items.Filter=item=>{
+        if(!onlyFav && group==null && term=="")list.Items.Filter=null;
+        else list.Items.Filter=item=>{
             var r=(TrackRow)item;
             return (!onlyFav || favorites.Contains(r.FileName)) && (group==null || group(r)) &&
                 (term=="" || r.Matches(term));
@@ -212,10 +229,29 @@ partial class Player {
     void Remove(){
         if(list.SelectedItem==null)return;
         int i=SelectedIndex();
-        if(activeList!=null){playlists[activeList].Remove(files[i]);BindPlaylist();Filter();return;}
+        if(activeList!=null){
+            int index=entries.IndexOf((TrackRow)list.SelectedItem);
+            int occurrence=entries.Take(index).Count(r=>String.Equals(r.FileName,files[i],StringComparison.OrdinalIgnoreCase));
+            var paths=playlists[activeList];
+            for(int j=0;j<paths.Count;j++){
+                if(String.Equals(paths[j],files[i],StringComparison.OrdinalIgnoreCase) && occurrence--==0){paths.RemoveAt(j);break;}
+            }
+            BindPlaylist();Filter();return;
+        }
         if(i==current)Reset();else if(i<current)current--;
         files.RemoveAt(i);rows.RemoveAt(i);
         BuildTree();Filter();
+    }
+    // Let the virtualizing TreeView create containers only for visible rows.
+    sealed class LibraryNode {
+        public string Name {get;set;}
+        public string Tip {get;set;}
+        public List<LibraryNode> Children {get;set;}
+        public Predicate<TrackRow> Match;
+        public void Add(LibraryNode child){
+            if(Children==null)Children=new List<LibraryNode>();
+            Children.Add(child);
+        }
     }
     void BuildLibrary(){
         library.Caption.Width=82;
@@ -229,8 +265,20 @@ partial class Player {
         style.Setters.Add(new Setter(Control.ForegroundProperty,new DynamicResourceExtension("ink")));
         style.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(3,5,2,5)));
         tree.ItemContainerStyle=style;
+        var label=new FrameworkElementFactory(typeof(TextBlock));
+        label.SetBinding(TextBlock.TextProperty,new Binding("Name"));
+        label.SetBinding(FrameworkElement.ToolTipProperty,new Binding("Tip"));
+        var template=new HierarchicalDataTemplate(typeof(LibraryNode)){
+            ItemsSource=new Binding("Children"),VisualTree=label,ItemContainerStyle=style};
+        tree.Resources.Add(template.DataTemplateKey,template);
         tree.SelectedItemChanged+=(s,e)=>{
+            var node=e.NewValue as LibraryNode;
             var n=e.NewValue as TreeViewItem;
+            if(stationMode && (node!=null || n!=null))Tab(false);
+            if(node!=null){
+                if(list.Items.SortDescriptions.Any(d=>d.PropertyName=="Plays"))list.Items.SortDescriptions.Clear();
+                group=node.Match;Filter();return;
+            }
             if(n==null)return;
             if((string)n.Header=="Mais tocadas" && n.Parent==tree){
                 Tab(false);
@@ -251,32 +299,28 @@ partial class Player {
         if(prefs.History)tree.Items.Add(Node("Mais tocadas",r=>history.ContainsKey(r.FileName)));
         foreach(var query in prefs.Views.Split(new[]{(char)10},StringSplitOptions.RemoveEmptyEntries)){
             string term=query.Trim();
-            if(term.Length>0)tree.Items.Add(Node(term,r=>(r.Artist+" "+r.Title+" "+r.Album+" "+r.Codec+" "+r.Year).IndexOf(term,StringComparison.CurrentCultureIgnoreCase)>=0));
+            if(term.Length>0)tree.Items.Add(Node(term,r=>r.Matches(term)));
         }
         tree.Items.Add(Node("Sem perdas",r=>new[]{"FLAC","WAV","WAVE","ALAC","APE","WV","AIFF","AIF"}.Contains(r.Codec)));
         var folders=Node("Pastas");tree.Items.Add(folders);
-        var map=new Dictionary<string,TreeViewItem>(StringComparer.OrdinalIgnoreCase);
-        foreach(var dir in rows.Select(r=>Path.GetDirectoryName(r.FileName)).Distinct().OrderBy(x=>x)){
-            string path=dir;
-            var item=Node(Path.GetFileName(path)==""?path:Path.GetFileName(path),r=>Path.GetDirectoryName(r.FileName)==path || r.FileName.StartsWith(path.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase));
-            item.ToolTip=path;
-            var parent=Directory.GetParent(path);
-            while(parent!=null && !map.ContainsKey(parent.FullName))parent=parent.Parent;
-            (parent==null?folders:map[parent.FullName]).Items.Add(item);
+        var map=new Dictionary<string,LibraryNode>(StringComparer.OrdinalIgnoreCase);
+        var roots=new List<LibraryNode>();
+        foreach(var path in rows.Select(r=>r.Folder).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x,StringComparer.OrdinalIgnoreCase)){
+            string prefix=path.TrimEnd('\\')+"\\";
+            string name=Path.GetFileName(path);
+            var item=new LibraryNode{Name=name==""?path:name,Tip=path,
+                Match=r=>r.FileName.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)};
+            var parent=Path.GetDirectoryName(path);
+            while(!String.IsNullOrEmpty(parent) && !map.ContainsKey(parent))parent=Path.GetDirectoryName(parent);
+            if(String.IsNullOrEmpty(parent))roots.Add(item);else map[parent].Add(item);
             map[path]=item;
         }
+        folders.ItemsSource=roots;
         foreach(string key in new[]{"Artistas","Formatos"}){
             var root=Node(key);tree.Items.Add(root);
             Func<TrackRow,string> field=key=="Artistas"?(Func<TrackRow,string>)(r=>r.Artist):r=>r.Codec;
-            var values=rows.Select(field).Distinct().OrderBy(x=>x).ToArray();
-            if(values.Length>0){
-                root.Items.Add("…");
-                root.Expanded+=(s,e)=>{
-                    if(root.Items.Count!=1 || !(root.Items[0] is string))return;
-                    root.Items.Clear();
-                    foreach(var value in values)root.Items.Add(Node(value,r=>field(r)==value));
-                };
-            }
+            root.ItemsSource=rows.Select(field).Distinct().OrderBy(x=>x).Select(value=>
+                new LibraryNode{Name=value,Tip=value,Match=r=>field(r)==value}).ToArray();
             root.IsExpanded=key=="Formatos";
         }
         folders.IsExpanded=true;

@@ -106,9 +106,22 @@ partial class Audio {
         }
         return song;
     }
-    public string RadioInfo(){
-        double kbps=Bass.ChannelGetAttribute(channel,ChannelAttribute.Bitrate);
-        return "AO VIVO    /    "+(frequency/1000.0).ToString("0.##")+" kHz"+(kbps>0?"    /    "+Math.Round(kbps)+" kbps":"");
+    public void RadioQuality(Station st,RadioPipe pipe){
+        if(pipe!=null){
+            st.Codec=pipe.Codec;st.Kbps=pipe.Kbps;
+            return;
+        }
+        string headers=Tags(TagType.HTTP,true)+"\n"+Tags(TagType.ICY,true);
+        string kind=Bass.ChannelGetInfo(channel).ChannelType.ToString();
+        string mime=Regex.Match(headers,@"(?im)^content-type:\s*audio/([\w.+-]+)").Groups[1].Value.ToLowerInvariant();
+        if(mime=="aacp" || mime=="x-aacp")kind="AAC+";
+        else if(kind=="MF" || kind=="Stream" || kind=="Unknown"){
+            kind=mime=="mpeg"?"MP3":mime.ToUpperInvariant();
+        }
+        st.Codec=kind;
+        double rate=Bass.ChannelGetAttribute(channel,ChannelAttribute.Bitrate);
+        string br=Regex.Match(headers,@"(?im)^icy-br:\s*(\d+)").Groups[1].Value;
+        st.Kbps=br!="" && br!="0"?br:rate>0?Math.Round(rate).ToString():"";
     }
 }
 partial class Player {
@@ -119,38 +132,20 @@ partial class Player {
     string stationHost,radioLabel,radioImage;
     DateTime nextPoll;
     CancellationTokenSource artSearch;
-    void RadioDialog(){
-        var dialog=new PanelWindow("Rádio web",242);
-        var w=dialog.Win;w.Width=530;w.Owner=main.Win;w.ShowInTaskbar=false;w.WindowStartupLocation=WindowStartupLocation.CenterScreen;
-        foreach(string key in new[]{"accent","glass","hover","edge","lcd","ink","muted","inkColor","baseColor","windowRadius","buttonRadius"})
-            w.Resources[key]=main.Win.Resources[key];
-        dialog.Header.MouseLeftButtonDown+=(s,e)=>w.DragMove();
-        dialog.Add("\uE8BB","Fechar",w.Close,true);
-        var stack=new StackPanel{Margin=new Thickness(10,6,10,0)};
-        dialog.Body.Children.Add(stack);
-        stack.Children.Add(new TextBlock{Text="Endereço da transmissão",FontSize=16,FontWeight=FontWeights.SemiBold});
-        var url=new TextBox{Text=prefs.LastStation,Height=30,Padding=new Thickness(6,4,6,2),Margin=new Thickness(0,8,0,10)};
-        stack.Children.Add(url);
-        var covers=new CheckBox{Content="Buscar capas quando a rádio não enviar imagem",Foreground=w.Foreground,IsChecked=prefs.OnlineCovers};
-        stack.Children.Add(covers);
-        var notice=new TextBlock{Text="A busca envia artista e título ao iTunes. Use um link HTTP ou HTTPS direto, M3U, PLS ou HLS.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,8),Foreground=(Brush)w.Resources["muted"]};
-        stack.Children.Add(notice);
-        var buttons=new StackPanel{HorizontalAlignment=HorizontalAlignment.Right,Orientation=Orientation.Horizontal};
-        if(radioActive)buttons.Children.Add(EqButton("Desconectar","Parar rádio",()=>{Reset();w.Close();}));
-        var go=EqButton("Conectar","Abrir transmissão",()=>{
-            Uri target;
-            if(!Uri.TryCreate(url.Text.Trim(),UriKind.Absolute,out target) || (target.Scheme!="http" && target.Scheme!="https") || target.UserInfo!=""){
-                notice.Text="Informe uma URL de transmissão HTTP ou HTTPS sem credenciais.";return;
-            }
-            prefs.OnlineCovers=covers.IsChecked==true;
-            prefs.LastStation=target.Query==""?target.AbsoluteUri:target.GetLeftPart(UriPartial.Path);
-            w.Close();StartRadio(target);
-        });
-        go.IsDefault=true;buttons.Children.Add(go);stack.Children.Add(buttons);
-        w.Loaded+=(s,e)=>{url.Focus();url.SelectAll();};w.ShowDialog();
+    readonly System.Windows.Threading.DispatcherTimer connectTimer=new System.Windows.Threading.DispatcherTimer{
+        Interval=TimeSpan.FromSeconds(22)};
+    void ConnectionTimeout(object sender,EventArgs args){
+        connectTimer.Stop();
+        if(!radioActive || audio.Live)return;
+        var st=liveStation;
+        Reset();
+        st.Song="Tempo esgotado • clique em Ouvir para tentar de novo";st.Changed();
+        Status("Conexão demorou demais. Verifique a rede ou tente outra estação.");
     }
     void StopRadio(){
+        connectTimer.Stop();
         radioVersion++;
+        if(liveStation!=null){liveStation.Song="";liveStation.Changed();liveStation=null;}
         if(radioPipe!=null){radioPipe.Dispose();radioPipe=null;}
         radioActive=false;radioLabel=radioImage=null;
         wave.Cursor=Cursors.Hand;
@@ -166,55 +161,82 @@ partial class Player {
         wave.Cursor=Cursors.Arrow;
         UpdateScope();
     }
-    void StartRadio(Uri uri){
+    void StartRadio(Uri uri,Station selected){
         Reset();
         if(!audio.Ready){Status("Saída de áudio indisponível.");return;}
+        liveStation=selected;
         radioActive=true;stationHost=uri.Host;
+        selected.Song="Conectando…";selected.Changed();
+        ShowCover(selected.Picture);
         Find<TextBlock>("Info").Text="RÁDIO WEB";
-        Find<TextBlock>("Song").Text=stationHost;
+        Find<TextBlock>("Song").Text=selected.Label;
         PrepareLivePanel();
         Status("Conectando…");
+        connectTimer.Start();
         int version=radioVersion,device=Bass.CurrentDevice;
-        bool allowFallback=prefs.FFmpeg;
-        radioWorker=radioWorker.ContinueWith(t=>{
+        bool usePipe=prefs.FFmpeg && File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ffmpeg.exe"));
+        var connect=Task.Run(()=>{
             if(version!=Volatile.Read(ref radioVersion))return;
             int handle=0;RadioPipe pipe=null;
-            try{handle=Audio.Connect(uri.AbsoluteUri,device);}catch(Exception){}
-            if(handle==0 && allowFallback && version==Volatile.Read(ref radioVersion)){
-                try{pipe=RadioPipe.Open(uri.AbsoluteUri,device);handle=pipe.Handle;}catch(Exception){}
+            if(usePipe){
+                try{
+                    pipe=RadioPipe.Open(uri.AbsoluteUri,device);
+                    var watch=System.Diagnostics.Stopwatch.StartNew();
+                    while(!pipe.Ready && !pipe.Pump.IsCompleted && watch.ElapsedMilliseconds<13500 &&
+                        version==Volatile.Read(ref radioVersion))Thread.Sleep(25);
+                    if(pipe.Ready)handle=pipe.Handle;
+                    else{pipe.Dispose();Bass.StreamFree(pipe.Handle);pipe=null;}
+                }catch(Exception){if(pipe!=null){pipe.Dispose();Bass.StreamFree(pipe.Handle);pipe=null;}}
             }
+            if(handle==0 && version==Volatile.Read(ref radioVersion))
+                try{handle=Audio.Connect(uri.AbsoluteUri,device);}catch(Exception){}
             if(version!=Volatile.Read(ref radioVersion)){
                 if(pipe!=null)pipe.Dispose();
                 if(handle!=0)Bass.StreamFree(handle);return;
             }
             main.Win.Dispatcher.BeginInvoke(new Action(()=>{
                 if(version!=radioVersion){if(pipe!=null)pipe.Dispose();if(handle!=0)Bass.StreamFree(handle);return;}
-                if(handle==0){Reset();Status("Falha na conexão. Confira o link direto e o formato.");return;}
+                connectTimer.Stop();
+                if(handle==0){
+                    Reset();selected.Song="Falha na conexão • tente novamente";selected.Changed();
+                    Status("Falha na conexão. Confira o link direto e o formato.");return;
+                }
                 radioPipe=pipe;
                 audio.Adopt(handle,Volume.Value);
                 if(!audio.Play()){Reset();Status("Não foi possível tocar esta rádio.");return;}
                 Find<TextBlock>("Total").Text="LIVE";
                 nextPoll=DateTime.MinValue;timer.Start();RefreshCadence();PollRadio();
             }));
-        },TaskScheduler.Default);
+        });
+        radioWorker=radioWorker.IsCompleted?connect:Task.WhenAll(radioWorker,connect);
     }
     void PollRadio(){
         if(!audio.Live || DateTime.UtcNow<nextPoll)return;
         nextPoll=DateTime.UtcNow.AddSeconds(1);
         if(audio.State==PlaybackState.Stopped || (radioPipe!=null && radioPipe.Pump.IsCompleted && audio.State==PlaybackState.Stalled)){Reset();Status("Transmissão encerrada. Ctrl+L para reconectar.");return;}
         Find<TextBlock>("Elapsed").Text=Clock(audio.Position);
-        var song=radioPipe==null?audio.RadioTags():NowPlaying.Parse("",radioPipe.Meta,"","");
-        string station=String.IsNullOrWhiteSpace(song.Station)?stationHost:song.Station;
+        var song=radioPipe==null?audio.RadioTags():NowPlaying.Parse("icy-name:"+radioPipe.StationName,radioPipe.Meta,"","");
+        var selected=liveStation??new Station{Url="http://localhost/",Reported=stationHost};
+        var oldQuality=selected.Quality;
+        var oldName=selected.Label;
+        audio.RadioQuality(selected,radioPipe);
+        if(!String.IsNullOrWhiteSpace(song.Station))selected.Reported=song.Station;
+        string station=selected.Label;
         string label=String.IsNullOrWhiteSpace(song.Title)?station:song.Label;
-        Find<TextBlock>("Info").Text=audio.State==PlaybackState.Stalled?"CARREGANDO…":audio.RadioInfo();
-        if(radioLabel==label && radioImage==song.Image)return;
+        string detail=audio.State==PlaybackState.Stalled?"Carregando…":"● Ao vivo"+(label==station?"":"   "+label);
+        if(detail!=selected.Song || oldQuality!=selected.Quality || oldName!=station){
+            selected.Song=detail;selected.Changed();
+        }
+        string rate=radioPipe==null?(audio.SampleRate/1000.0).ToString("0.##")+" kHz":radioPipe.Rate;
+        Find<TextBlock>("Info").Text="AO VIVO   /   "+selected.Quality+(rate==""?"":"   /   "+rate);
+        if(radioLabel==label && radioImage==song.Image && oldName==station)return;
         radioLabel=label;radioImage=song.Image;
         cardTitle.Text=Find<TextBlock>("Song").Text=String.IsNullOrWhiteSpace(song.Title)?station:song.Title;
         cardArtist.Text=String.IsNullOrWhiteSpace(song.Artist)?station:song.Artist+"   •   "+station;
         Status(cardArtist.Text);
         main.Win.Title=label+" • WOW Player";main.Caption.Text=compact?label:"WOW PLAYER";
         if(visualTitle!=null)visualTitle.Text=label;
-        ShowCover(null);FetchArtwork(song);
+        ShowCover(selected.Picture);FetchArtwork(song);
     }
     static readonly HttpClient coverClient=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){Timeout=TimeSpan.FromSeconds(8),MaxResponseContentBufferSize=3000000};
     DateTime lastLookup;

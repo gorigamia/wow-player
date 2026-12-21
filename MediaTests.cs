@@ -9,6 +9,33 @@ using System.Windows.Controls;
 using ManagedBass;
 
 partial class Player {
+    void CheckStationsOnline(){
+        prefs.OnlineCovers=false;
+        var urls=File.ReadAllLines("station-urls.txt");
+        using(var log=new StreamWriter("stations.log")){
+            log.AutoFlush=true;
+            foreach(string url in urls){
+                try{
+                    var found=Station.Resolve(new Uri(url),System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+                    foreach(var st in found){
+                        stations.Add(st);ShowStations();stationList.SelectedItem=st;
+                        PlayStation();
+                        var watch=System.Diagnostics.Stopwatch.StartNew();
+                        while(radioActive && watch.Elapsed.TotalSeconds<21){
+                            System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,new Action(()=>{}));
+                            if(audio.Live && audio.State==PlaybackState.Playing && audio.Position>.8)break;
+                            System.Threading.Thread.Sleep(40);
+                        }
+                        nextPoll=DateTime.MinValue;PollRadio();
+                        bool ok=audio.Live && audio.State==PlaybackState.Playing && audio.Position>.2;
+                        log.WriteLine("{0} {1} | {2} | {3} | {4} | {5}",ok?"OK":"FAIL",st.Url,st.Label,st.Quality,st.Detail,radioPipe==null?"BASS":"FFmpeg");
+                        if(ok){UpdateSpectrum();Render(main,"web-station-"+stations.Count);}
+                        Reset();
+                    }
+                }catch(Exception e){Reset();log.WriteLine(url+" "+e.GetBaseException().Message);}
+            }
+        }
+    }
     static void Feed(TcpListener listener,byte[] music){
         try{
             using(var client=listener.AcceptTcpClient())
@@ -34,6 +61,48 @@ partial class Player {
         File.WriteAllText("catalog.txt","OK • matched title, artist and image");
     }
     void MediaTests(){
+        Check(stations.Count==0,"no preset stations");
+        var plot=new ScopeView{Channels=2,Count=4096,Gain=4};
+        foreach(var key in new[]{"accent","ink"})plot.Resources[key]=main.Win.Resources[key];
+        plot.Measure(new Size(1280,540));plot.Arrange(new Rect(0,0,1280,540));
+        for(int i=0;i<plot.Count;i++){
+            plot.Samples[i*2]=(float)(.3*Math.Sin(i*.046));
+            plot.Samples[i*2+1]=(float)(.17*Math.Cos(i*.091));
+        }
+        for(int i=1;i<styles.Length;i++){
+            plot.Mode=i;plot.Span=i%2==0?4096:600;plot.GridLines=i%3!=0;
+            Check(plot.Refresh(),"full-size scope "+i);
+        }
+        plot.Mode=6;plot.Span=1100;plot.GridLines=true;plot.Gain=2;
+        Check(plot.Refresh(),"mid side");plot.UpdateLayout();
+        var picture=new System.Windows.Media.Imaging.RenderTargetBitmap(1280,540,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+        picture.Render(plot);
+        var png=new System.Windows.Media.Imaging.PngBitmapEncoder();
+        png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(picture));
+        using(var file=File.Create("mid-side.png"))png.Save(file);
+        plot.Clear();
+        var found=RadioBrowser.Results(@"[{""name"":""Música"",""url_resolved"":""https://example.org/live"",""codec"":""AAC"",""bitrate"":128},{""url"":""file:///test""},{""url"":""https://example.org/live""}]");
+        Check(found.Count==1 && found[0].Kbps=="128" && found[0].Label=="Música","Radio Browser parsing");
+        var baseUrl=new Uri("https://example.org/test/list.m3u8");
+        var playlist=Station.Parse("#EXTM3U\n#EXTINF:-1,Um\n../stream.mp3\n#EXTINF:-1,Dois\nhttps://example.org/two",baseUrl);
+        Check(playlist.Count==2 && playlist[0].Label=="Um" && playlist[0].Url=="https://example.org/stream.mp3","radio M3U8");
+        Check(Station.Parse("#EXTM3U\n#EXT-X-TARGETDURATION:6\n1.ts",baseUrl)[0].Url==baseUrl.AbsoluteUri,"HLS");
+        Check(Station.Parse("[playlist]\nFile1=http://test.net/r\nTitle1=Radio\nNumberOfEntries=1",baseUrl)[0].Label=="Radio","PLS");
+        Check(Station.Parse("https://example.org/direct",baseUrl).Count==1,"plain ASX");
+        Check(Station.Parse("<ASX><entry><title>Test</title><ref href='https://test.net/one?a=1&amp;b=2'/></entry></ASX>",baseUrl)[0].Label=="Test","ASX XML");
+        Check(Station.Parse("<playlist><trackList><track><location>https://test.net/1</location></track></trackList></playlist>",baseUrl).Count==1,"XSPF");
+        var custom=playlist[0];
+        custom.Name="Minha rádio";custom.Song="Transitório";
+        if(File.Exists("test-art.png"))custom.SetLogo(EncodeLogo("test-art.png"));
+        Station.Save(Path.GetFullPath("radio-test.json"),playlist);
+        var read=Station.Read("radio-test.json");
+        Check(read[0].Label=="Minha rádio" && read[0].Song=="" && (custom.Logo=="" || read[0].Picture!=null),"station persistence");
+        stations.Add(read[0]);ShowStations();Render(main,"station-list");Tab(false);
+        int calls=0,latest=0;
+        var pointer=new PointerFrame<int>(x=>{calls++;latest=x;});
+        for(int i=1;i<=500;i++)pointer.Queue(i);
+        pointer.Flush();pointer.Flush();
+        Check(calls==1 && latest==500,"one update per pointer frame");
         var rect=Resized(new Rect(100,100,800,400),new Vector(40,20),5,100,100);
         Check(rect.Left==140 && rect.Right==900 && rect.Height==380,"resize");
         var previous=Bounds(main.Win);
@@ -45,7 +114,7 @@ partial class Player {
         Reset();
         Check(audio.Load(Path.GetFullPath("balance.wav"),25)&&audio.Play(),"scope stream");
         System.Threading.Thread.Sleep(160);
-        for(int i=1;i<=4;i++){
+        for(int i=1;i<styles.Length;i++){
             SelectScope(i);UpdateSpectrum();
             Check(smallScope.Count>32 && smallScope.Mode==i,"scope");
             if(i==2)Render(main,"stereo");
@@ -70,10 +139,11 @@ partial class Player {
                 Check(art!=null && art.StartsWith("https://"),"cover match");
                 Check(MatchCover(File.ReadAllText("../search-test.json"),"Other",song.Title)==null,"reject wrong artist");
             }
-            radioActive=true;stationHost="localhost";prefs.OnlineCovers=false;nextPoll=DateTime.MinValue;
+            liveStation=read[0];radioActive=true;stationHost="localhost";prefs.OnlineCovers=false;nextPoll=DateTime.MinValue;
             PrepareLivePanel();
             Find<TextBlock>("Total").Text="LIVE";Find<TextBlock>("WaveHint").Text="";
             PollRadio();Check(radioLabel==song.Label,"radio UI");
+            Check(liveStation.Label=="Minha rádio" && liveStation.Codec=="MP3" && liveStation.Song.Contains("Daft Punk"),"station label and tags");
             SelectScope(1);UpdateSpectrum();Render(main,"radio");SelectScope(0);
             Reset();feed.Wait(3500);
             feed=Task.Run(()=>Feed(listener,music));

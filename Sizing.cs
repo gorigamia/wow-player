@@ -6,6 +6,27 @@ using System.Windows.Media;
 using System.Windows.Input;
 
 partial class Player {
+    // Many pointer events can arrive between two displayed frames.
+    // Keep only the newest geometry, including the final mouse-up position.
+    sealed class PointerFrame<T> {
+        readonly Action<T> apply;
+        bool waiting;
+        T value;
+        public PointerFrame(Action<T> action){apply=action;}
+        public void Queue(T next){
+            value=next;
+            if(waiting)return;
+            waiting=true;
+            CompositionTarget.Rendering+=OnFrame;
+        }
+        void OnFrame(object sender,EventArgs e){Flush();}
+        public void Flush(){
+            if(!waiting)return;
+            waiting=false;
+            CompositionTarget.Rendering-=OnFrame;
+            apply(value);
+        }
+    }
     bool maximized,resizing;
     Button zoomButton,radioButton,scopeButton;
     bool[] previousFloats;
@@ -17,7 +38,7 @@ partial class Player {
         double extra=AllOutside()?Math.Max(0,excess):0;
         Find<Border>("WaveFrame").Height=64+extra;
     }
-    bool AllOutside(){return Enumerable.Range(0,3).All(i=>floating[i]||hidden[i]);}
+    bool AllOutside(){for(int i=0;i<3;i++)if(!floating[i]&&!hidden[i])return false;return true;}
     void Zoom(){
         if(compact)Mode(0);
         if(!maximized){
@@ -53,6 +74,20 @@ partial class Player {
         Rect origin=Rect.Empty;Point pointer=new Point();
         Matrix dip=Matrix.Identity;
         Func<bool> enabled=()=>!compact && !maximized && w.IsVisible;
+        var frame=new PointerFrame<Rect>(r=>{
+            if(!enabled())return;
+            if(w.Left!=r.X)w.Left=r.X;
+            if(w.Top!=r.Y)w.Top=r.Y;
+            if(w.Width!=r.Width)w.Width=r.Width;
+            if(w.Height!=r.Height)w.Height=r.Height;
+            if(p==main){
+                fullWidth=r.Width;
+                if(AllOutside()){
+                    consoleExtra=Math.Max(0,r.Height-269*scale);
+                    SizeDeck();
+                }else fullHeight=r.Height;
+            }
+        });
         w.PreviewMouseMove+=(s,e)=>{
             if(!enabled())return;
             var point=e.GetPosition(w);
@@ -68,14 +103,7 @@ partial class Player {
             Vector delta=dip.Transform(w.PointToScreen(point)-pointer);
             double minW=p==main?820:p==eq?280:p==queue?390:170;
             double minH=p!=main?156:AllOutside()?269:445;
-            Rect r=Resized(origin,delta,edge,minW*scale,minH*scale);
-            w.Left=r.X;w.Top=r.Y;w.Width=r.Width;w.Height=r.Height;
-            if(p==main){
-                fullWidth=r.Width;
-                if(AllOutside())consoleExtra=Math.Max(0,r.Height-269*scale);
-                else fullHeight=r.Height;
-                SizeDeck();
-            }
+            frame.Queue(Resized(origin,delta,edge,minW*scale,minH*scale));
             e.Handled=true;
         };
         w.PreviewMouseLeftButtonDown+=(s,e)=>{
@@ -90,8 +118,9 @@ partial class Player {
         w.PreviewMouseLeftButtonUp+=(s,e)=>{if(edge!=0){w.ReleaseMouseCapture();e.Handled=true;}};
         w.LostMouseCapture+=(s,e)=>{
             if(edge==0)return;
+            frame.Flush();
             edge=0;resizing=false;w.ForceCursor=false;w.Cursor=null;
-            DrawWave();
+            if(p==main)DrawWave();
         };
     }
 }

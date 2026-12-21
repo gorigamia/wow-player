@@ -39,7 +39,7 @@ partial class Player {
         if(first)return false;
         Directory.CreateDirectory(DataPath);
         string path=Path.Combine(DataPath,Guid.NewGuid().ToString("N"));
-        File.WriteAllLines(path+".tmp",args.Select(Path.GetFullPath));
+        File.WriteAllLines(path+".tmp",args.Select(a=>a=="--radios"?a:Path.GetFullPath(a)));
         File.Move(path+".tmp",path+".open");
         return true;
     }
@@ -51,7 +51,8 @@ partial class Player {
                 if(!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file),"N",out id))continue;
                 var paths=File.ReadAllLines(file);File.Delete(file);
                 RestoreWindow();
-                if(paths.Length>0)AddPaths(paths);
+                if(paths.Length==1 && paths[0]=="--radios")ShowStations();
+                else if(paths.Length>0)AddPaths(paths);
             }
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }

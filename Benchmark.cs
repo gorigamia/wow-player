@@ -44,13 +44,35 @@ partial class Player {
                 process.Dispose();
             };
             measure("UI",600,frame);
+            foreach(int width in new[]{720,1280}){
+                int height=width==720?32:540;
+                var scope=new ScopeView{Channels=2,Mode=2,Count=4096,ClipToBounds=true};
+                foreach(var key in new[]{"accent","ink","edge"})scope.Resources[key]=main.Win.Resources[key];
+                scope.Measure(new Size(width,height));
+                scope.Arrange(new Rect(0,0,width,height));
+                var target=new System.Windows.Media.Imaging.RenderTargetBitmap(width,height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                for(int n=0;n<scope.Count;n++){
+                    scope.Samples[2*n]=(float)(.72*Math.Sin(.07*n)+.21*Math.Sin(.31*n));
+                    scope.Samples[2*n+1]=(float)(.83*Math.Cos(.04*n));
+                }
+                Action draw=()=>{
+                    scope.Start=(scope.Start+7)%256;
+                    Check(scope.Refresh(),"scope refresh");
+                    scope.UpdateLayout();
+                    target.Render(scope);
+                };
+                for(int n=0;n<4;n++)draw();
+                measure("Stereo "+width+"x"+height,100,draw);
+            }
             measure("Repeat waveform",12,()=>{
                 StopWave();ScanWave(file);worker.Wait();
                 Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
             });
             Check(lastPeaks!=null && lastPeaks.Length==Columns && lastPeaks[50]>.1,"wave benchmark");
             Reset();
-            for(int n=0;n<5000;n++)rows.Add(new TrackRow("song-"+n+".wav"){Artist="Example",Album="Collection"});
+            for(int n=0;n<5000;n++)rows.Add(new TrackRow(Path.Combine(Path.GetDirectoryName(file),"album-"+(n/5),"song-"+n+".wav")){Artist="Example",Album="Collection"});
+            measure("Tree 1000 folders",5,BuildTree);
+            measure("EQ changes",200,()=>eqSliders[4].Value=eqSliders[4].Value==2?3:2);
             search.Text="song-123";
             Filter();
             measure("Filter 5000",60,Filter);

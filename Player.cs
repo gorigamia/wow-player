@@ -60,7 +60,7 @@ partial class Player {
         };
         Seek=Find<Slider>("Seek");
         SetupWave();
-        Seek.ValueChanged+=(s,e)=>{if(!updating && audio.Loaded) audio.Position=e.NewValue;
+        Seek.ValueChanged+=(s,e)=>{RequestSeek(e.NewValue,wave.IsMouseCaptured || Seek.IsMouseCaptureWithin);
             Progress(e.NewValue);};
         for(int i=0;i<bars.Length;i++) {
             binEnds[i]=Math.Max(i==0?2:binEnds[i-1]+1,(int)Math.Pow(900,(i+1.0)/bars.Length));
@@ -74,6 +74,7 @@ partial class Player {
         SetupScopes();
         endFade.Tick+=(s,e)=>{endFade.Stop();audio.FinishFade();};
         timer.Tick+=(s,e)=>Tick();
+        connectTimer.Tick+=ConnectionTimeout;
         main.Win.StateChanged+=(s,e)=>RefreshCadence();
         main.Win.Activated+=(s,e)=>RefreshCadence();
         main.Win.Deactivated+=(s,e)=>RefreshCadence();
@@ -91,7 +92,7 @@ partial class Player {
             gainsText[i]=value;
             value.SetResourceReference(TextBlock.ForegroundProperty,"accent");
             var slider=new Slider{Orientation=Orientation.Vertical,Minimum=-12,Maximum=12,Height=88,Width=20,IsSnapToTickEnabled=true,TickFrequency=1};
-            slider.ValueChanged+=(s,e)=>UpdateCurve();
+            slider.ValueChanged+=(s,e)=>UpdateCurve(i);
             panel.Children.Add(value);
             panel.Children.Add(slider);
             panel.Children.Add(new TextBlock{Text=hz<1000?hz.ToString():hz/1000+"k",HorizontalAlignment=HorizontalAlignment.Center});
@@ -151,6 +152,8 @@ partial class Player {
     }
     void Reset() {
         StopRadio();
+        smallScope.Clear();radioScope.Clear();
+        if(largeScope!=null)largeScope.Clear();
         timer.Stop();
         StopWave();
         ClearSuggestion();
@@ -180,8 +183,9 @@ partial class Player {
     }
     void PlayPause() {
         if(radioActive){Reset();return;}
+        if(stationMode){PlayStation();return;}
         if(files.Count==0){Open();return;}
-        if(!audio.Loaded || (audio.State!=PlaybackState.Playing && !list.Items.Contains(VisibleRow(current)))) {Start(SelectedIndex());return;}
+        if(!audio.Loaded) {Start(SelectedIndex());return;}
         if(audio.State==PlaybackState.Playing) {audio.FinishFade();audio.Pause();State(false);}
         else if(audio.Play()) State(true);
         else Status("Não foi possível retomar o áudio.");
@@ -228,6 +232,7 @@ partial class Player {
         LoadCover(path);
     }
     void Step(int direction,bool automatic=false) {
+        if(!automatic && (radioActive || stationMode)){StationStep(direction);return;}
         if(files.Count==0) return;
         if(list.Items.Count==0){if(automatic)Reset();return;}
         int index=current<0?-1:list.Items.IndexOf(VisibleRow(current));
@@ -244,13 +249,15 @@ partial class Player {
     }
     bool VisualsHidden {get{return visualizer==null && (compact || main.Win.WindowState==WindowState.Minimized);}}
     void RefreshCadence(){
-        SetRendering(main.Win.IsVisible && !VisualsHidden && timer.IsEnabled);
+        SetRendering(main.Win.IsVisible && !VisualsHidden && timer.IsEnabled && (prefs.Spectrum || visualizer!=null));
         timer.Interval=TimeSpan.FromMilliseconds(VisualsHidden?100:50);
     }
     void Tick() {
         if(radioActive){PollRadio();return;}
+        if(pendingSeek)return;
         if(audio.State==PlaybackState.Stopped){Step(1,true);return;}
         bool hiddenDisplay=VisualsHidden;
+        if(rendering && prefs.Crossfade==0)return;
         double position=audio.Position;
         double remaining=audio.Duration-position;
         if(hiddenDisplay){
@@ -284,13 +291,16 @@ partial class Player {
         foreach(var panel in panels)panel.Win.Owner=main.Win;
         TileWindows();
         SetupOptions();
+        LoadStations();
         LoadFavorites();
         string saved=Path.Combine(folder,"fila.txt");
         if(!File.Exists(saved))
             saved=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VitraSom","fila.txt");
         if(!File.Exists(saved))
             saved=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Aural","fila.txt");
-        if(args.Length>0) AddPaths(args.Select(Path.GetFullPath).ToArray());
+        bool showRadios=args.Length==1 && args[0]=="--radios";
+        if(showRadios)ShowStations();
+        if(!showRadios && args.Length>0) AddPaths(args.Select(Path.GetFullPath).ToArray());
         else if(prefs.Restore && File.Exists(saved)) {
             try {AddPaths(File.ReadAllLines(saved),false);}
             catch(IOException) {Status("Não foi possível ler a fila.");}
@@ -305,20 +315,29 @@ partial class Player {
         System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
         bool benchmark=args.Length==1 && args[0]=="--benchmark";
         bool catalog=args.Length==1 && args[0]=="--test-catalog";
-        bool test=benchmark || catalog || args.Length==1 && args[0]=="--test";
+        bool directory=args.Length==1 && args[0]=="--test-directory";
+        bool streams=args.Length==1 && args[0]=="--test-stations";
+        bool test=benchmark || catalog || directory || streams || args.Length==1 && args[0]=="--test";
         try {
             if(test) {
                 Directory.CreateDirectory("test-output");
                 Directory.SetCurrentDirectory("test-output");
             }
             if(catalog){CatalogTest();return 0;}
+            if(directory){
+                var results=RadioBrowser.Search("jazz","",false,System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+                Check(results.Count>0 && results.Count<=50,"online directory");
+                File.WriteAllText("directory.log","OK "+results.Count+" results");
+                return 0;
+            }
             var options=test?new Options():Options.Read(Path.Combine(DataPath,"preferencias.xml"));
             if(!test && Forward(options,args))return 0;
             var app=new Application {ShutdownMode=ShutdownMode.OnMainWindowClose};
             using(var engine=new Audio(test?0:-1,options)) {
                 var player=new Player(engine);
                 app.MainWindow=player.main.Win;
-                if(benchmark)player.Benchmark();
+                if(streams)player.CheckStationsOnline();
+                else if(benchmark)player.Benchmark();
                 else if(test) player.Test();
                 else {app.Dispatcher.BeginInvoke(new Action(()=>player.Show(args)));app.Run();}
                 player.StopWave();

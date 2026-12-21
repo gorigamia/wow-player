@@ -20,11 +20,12 @@ partial class Player {
     Action drawEq;
     readonly TextBlock[] gainsText=new TextBlock[10];
     Headphones model=Headphones.All[0];
-    void UpdateCurve(){
+    void UpdateCurve(int changed=-1){
         int boost=0;
         for(int i=0;i<10;i++){
             int extra=listening?recommendation[i]:0;
             boost=Math.Max(boost,extra);
+            if(changed>=0 && changed!=i)continue;
             float gain=(float)Math.Max(-15,Math.Min(15,model.Bands[i]+eqSliders[i].Value+extra));
             bool ok=audio.Band(i,gain);
             gainsText[i].Text=ok?Math.Round(gain,MidpointRounding.AwayFromZero).ToString("+0;-0;0"):"!";
@@ -32,7 +33,7 @@ partial class Player {
         }
         double compensation=model.Preamp-boost;
         if(compensation!=audio.Compensation){audio.Compensation=compensation;audio.Volume(Volume.Value);}
-        phones.ToolTip=model.Name+" • Compensação "+compensation.ToString("0.0")+" dB"+(model.Name.StartsWith("KZ Sonata")?"\nChaves 1 a 4 • 0 desligada, 1 ligada":"");
+        if(changed<0)phones.ToolTip=model.Name+" • Compensação "+compensation.ToString("0.0")+" dB"+(model.Name.StartsWith("KZ Sonata")?"\nChaves 1 a 4 • 0 desligada, 1 ligada":"");
         drawEq();
     }
     void SetPitch(int value){

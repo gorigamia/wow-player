@@ -44,11 +44,12 @@
   
   <DockPanel>
    <Grid Name="Header" DockPanel.Dock="Top" Height="32" Background="Transparent" Margin="12,0,6,0">
-    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
      <Path Fill="{DynamicResource accent}" Data="M0,6h3v7h-3Z M5,2h3v15h-3Z M10,0h3v19h-3Z M15,5h3v9h-3Z"/>
      <TextBlock Name="Caption" Margin="9,0" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="12" Width="154" TextTrimming="CharacterEllipsis"/>
     </StackPanel>
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Name="Actions"/>
+    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Name="Actions"/>
    </Grid>
    <Grid Name="Body" Margin="12,0,12,10"/>
   </DockPanel>
