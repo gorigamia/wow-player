@@ -143,6 +143,8 @@ partial class Player {
         Status("Conexão demorou demais. Verifique a rede ou tente outra estação.");
     }
     void StopRadio(){
+        EndRecording();
+        recordButton.IsEnabled=false;
         connectTimer.Stop();
         radioVersion++;
         if(liveStation!=null){liveStation.Song="";liveStation.Changed();liveStation=null;}
@@ -204,6 +206,7 @@ partial class Player {
                 radioPipe=pipe;
                 audio.Adopt(handle,Volume.Value);
                 if(!audio.Play()){Reset();Status("Não foi possível tocar esta rádio.");return;}
+                RecordingState();
                 Find<TextBlock>("Total").Text="LIVE";
                 nextPoll=DateTime.MinValue;timer.Start();RefreshCadence();PollRadio();
             }));
@@ -213,6 +216,7 @@ partial class Player {
     void PollRadio(){
         if(!audio.Live || DateTime.UtcNow<nextPoll)return;
         nextPoll=DateTime.UtcNow.AddSeconds(1);
+        if(recording!=null)RecordingState();
         if(audio.State==PlaybackState.Stopped || (radioPipe!=null && radioPipe.Pump.IsCompleted && audio.State==PlaybackState.Stalled)){Reset();Status("Transmissão encerrada. Ctrl+L para reconectar.");return;}
         Find<TextBlock>("Elapsed").Text=Clock(audio.Position);
         var song=radioPipe==null?audio.RadioTags():NowPlaying.Parse("icy-name:"+radioPipe.StationName,radioPipe.Meta,"","");
@@ -231,6 +235,7 @@ partial class Player {
         Find<TextBlock>("Info").Text="AO VIVO   /   "+selected.Quality+(rate==""?"":"   /   "+rate);
         if(radioLabel==label && radioImage==song.Image && oldName==station)return;
         radioLabel=label;radioImage=song.Image;
+        UpdateDiscordPresence();
         cardTitle.Text=Find<TextBlock>("Song").Text=String.IsNullOrWhiteSpace(song.Title)?station:song.Title;
         cardArtist.Text=String.IsNullOrWhiteSpace(song.Artist)?station:song.Artist+"   •   "+station;
         Status(cardArtist.Text);

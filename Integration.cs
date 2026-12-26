@@ -24,6 +24,7 @@ partial class Player {
     readonly DispatcherTimer inboxTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
     readonly DispatcherTimer endFade=new DispatcherTimer();
     Forms.NotifyIcon tray;
+    DiscordRpc discord;
     HwndSource sourceWindow;
     ControlTemplate aeroPlay;
     double scale=1;
@@ -141,6 +142,13 @@ partial class Player {
     void ApplyOptions(Options o,bool initial=false){
         var old=prefs;
         audio.Settings=o;
+        if(!initial && (o.Speed!=old.Speed || o.Pitch!=old.Pitch || o.Reverse!=old.Reverse)){
+            if(audio.Live)Status("A velocidade vale para as próximas faixas locais.");
+            else if(!audio.ChangeSpeed(o.Speed,Volume.Value)){
+                o.Speed=old.Speed;o.Pitch=old.Pitch;o.Reverse=old.Reverse;
+                Status("Não foi possível alterar a velocidade desta faixa.");
+            }
+        }
         theme=o.Theme;ApplyTheme();fade=o.Mini/100.0;
         var typeface=new FontFamily(o.Retro?"Consolas":"Segoe UI");
         Find<TextBlock>("Song").FontFamily=typeface;
@@ -158,25 +166,63 @@ partial class Player {
         if(!o.Wave)StopWave();
         else if(!radioActive && current>=0 && !old.Wave)ScanWave(temporary??files[current]);
         for(int i=0;i<10;i++)eqSliders[i].Value=o.Bands[i];
+        if(bassSlider!=null)bassSlider.Value=o.Bass;
+        if(trebleSlider!=null)trebleSlider.Value=o.Treble;
+        if(widthSlider!=null)widthSlider.Value=o.StereoWidth;
+        if(speedSlider!=null)speedSlider.Value=o.Speed;
         SyncTools();
         TrackRow.Pattern=o.Column;
         if(!initial){
             if(o.History && !old.History)LoadHistory();
             list.Items.Refresh();
-            if(current>=0)audio.Effects(rows[current].Db,Volume.Value);
+            if(audio.Loaded){
+                audio.ApplyChannelMode();
+                if(current>=0)audio.Effects(rows[current].Db,Volume.Value);
+            }
             DisplayTrack();BuildTree();
         }
         if(initial || old.Folders!=o.Folders){
             ConfigureWatchers();
             if(!initial)ScanWatched();
         }
+        ConfigureDiscord();
+    }
+    void ConfigureDiscord(){
+        string id=prefs.DiscordPresence?(prefs.DiscordClientId??"").Trim():"";
+        if(discord!=null && discord.ClientId==id)return;
+        if(discord!=null){discord.Clear();discord.Dispose();discord=null;}
+        if(id!=""){
+            if(!DiscordRpc.ValidId(id)){Status("Application ID do Discord inválido. Confira Ctrl+P → Discord Rich Presence.");return;}
+            discord=new DiscordRpc(id);
+        }
+        UpdateDiscordPresence();
+    }
+    void UpdateDiscordPresence(){
+        if(discord==null)return;
+        if(!prefs.DiscordPresence){discord.Clear();return;}
+        if(radioActive && liveStation!=null){
+            string details=String.IsNullOrWhiteSpace(liveStation.Song)?liveStation.Label:radioLabel;
+            discord.SetActivity(details,"Ao vivo • "+liveStation.Label);
+            return;
+        }
+        if(current<0 || !audio.Loaded || audio.State==PlaybackState.Stopped){discord.Clear();return;}
+        var row=rows[current];
+        string state=row.Artist=="—"?"WOW Player":row.Artist+(row.Album=="—"?"":" • "+row.Album);
+        if(audio.State==PlaybackState.Paused){discord.SetActivity(row.Title,"Pausado • "+state);return;}
+        double position=audio.Position,duration=audio.Duration,rate=Math.Max(.5,audio.ActiveSpeed/100.0);
+        double elapsed=(audio.ActiveReverse?Math.Max(0,duration-position):Math.Max(0,position))/rate;
+        long started=(DateTimeOffset.UtcNow-TimeSpan.FromSeconds(elapsed)).ToUnixTimeSeconds();
+        long? ends=duration>0?(long?)(started+(long)Math.Ceiling(duration/rate)):null;
+        discord.SetActivity(row.Title,state,started,ends);
     }
     void ShutdownOptions(){
+        if(discord!=null){discord.Clear();discord.Dispose();discord=null;}
         StopWatchers();inboxTimer.Stop();endFade.Stop();
         SetHotkeys(false);
         if(tray!=null){tray.Visible=false;tray.Dispose();tray=null;}
         prefs.Theme=theme;prefs.Mini=(int)Math.Round(fade*100);
         prefs.Bands=eqSliders.Select(s=>(int)s.Value).ToArray();
+        scanCache.Save();
         try{
             prefs.Save(SettingsFile);
             if(prefs.History)File.WriteAllLines(Path.Combine(folder,"historico.tsv"),history.Select(x=>x.Value+"\t"+x.Key));

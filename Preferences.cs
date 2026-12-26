@@ -102,8 +102,12 @@ partial class Player {
         for(int j=0;j<5;j++){int i=j;choice(actions[i],keys,Array.IndexOf(keys,o.Keys[i]),k=>o.Keys[i]=keys[k]);}
         note("Ctrl + P abre as preferências. F7 organiza os módulos, F8 ativa a barra e F9 abre o card.");
         section("Reprodução");
-        check("Aplicar ReplayGain da faixa quando disponível",o.Replay,v=>o.Replay=v);
+        check("Normalizar volume com ReplayGain da faixa",o.Replay,v=>o.Replay=v);
         check("Misturar os canais em mono",o.Mono,v=>o.Mono=v);
+        check("Reproduzir a faixa ao contrário",o.Reverse,v=>o.Reverse=v);
+        range("Largura estéreo (%)",0,200,o.StereoWidth,v=>o.StereoWidth=v);
+        range("Velocidade (%)",50,1200,o.Speed,v=>o.Speed=v);
+        note("0,50× a 12×. Até 6× o ajuste preserva o pitch; acima de 6× a reprodução também sobe de tom. REVERSO fica disponível no painel EQ.");
         check("Quantizar o sinal em 24 bits após os efeitos",o.Quantize,v=>o.Quantize=v);
         check("Aplicar dither triangular ao quantizar",o.Dither,v=>o.Dither=v);
         note("O processamento interno usa ponto flutuante. A resolução final depende do dispositivo de saída.");
@@ -111,6 +115,11 @@ partial class Player {
         range("Crossfade (segundos)",0,10,o.Crossfade,v=>o.Crossfade=v);
         note("Zero desliga a mistura. A transição automática requer duração conhecida e abertura direta das duas faixas.");
         check("Compressor de dinâmica",o.Compress,v=>o.Compress=v);
+        range("Limiar do compressor (dB)",-36,0,o.CompressionThreshold,v=>o.CompressionThreshold=v);
+        range("Razão do compressor",1,12,o.CompressionRatio,v=>o.CompressionRatio=v);
+        check("Limitador de pico",o.Limiter,v=>o.Limiter=v);
+        check("AGC • nivelar volume automaticamente",o.Agc,v=>o.Agc=v);
+        note("O limitador reduz picos antes da saída. O AGC sobe trechos baixos com limite de ganho; ReplayGain usa metadados quando disponíveis.");
         check("Reverberação suave",o.Reverb,v=>o.Reverb=v);
         section("Equalizador");
         note("Ajuste cada banda em dB. O arquivo de preset inclui as dez bandas e a pré-amplificação.");
@@ -182,12 +191,13 @@ partial class Player {
             check(names[j]+"   ·   "+id+".dll",!disabled.Contains(id),v=>{if(v)disabled.Remove(id);else disabled.Add(id);});
         }
         check("Usar FFmpeg quando o BASS não abrir uma faixa",o.FFmpeg,v=>o.FFmpeg=v);
-        var font=new TextBlock{Text=o.Soundfont==""?"default.sf2":o.Soundfont,TextTrimming=TextTrimming.CharacterEllipsis};
+        var font=new TextBlock{Text=o.Soundfont==""?"Automático • default.sf2 ou GeneralUser GS":o.Soundfont,TextTrimming=TextTrimming.CharacterEllipsis};
         page.Children.Add(font);
         action(page,"Selecionar SoundFont MIDI",()=>{
             var d=new OpenFileDialog{Filter="SoundFont|*.sf2;*.sf3"};
             if(d.ShowDialog(w)==true)font.Text=o.Soundfont=d.FileName;
         });
+        action(page,"Restaurar MIDI padrão",()=>{o.Soundfont="";font.Text="Automático • default.sf2 ou GeneralUser GS";});
         section("Tipos de arquivo");
         note("Escolha as extensões para as quais o WOW Player deve aparecer como opção. O Windows permite definir o aplicativo padrão nas configurações do sistema.");
         var types=new WrapPanel();page.Children.Add(types);
@@ -201,13 +211,34 @@ partial class Player {
             catch(Exception ex){MessageBox.Show(w,ex.Message);}
         });
         note("Este botão registra imediatamente as opções marcadas para seu usuário e mantém os padrões atuais.");
+        section("Discord Rich Presence");
+        check("Compartilhar faixa atual no Discord",o.DiscordPresence,v=>o.DiscordPresence=v);
+        text("Application ID",o.DiscordClientId,v=>o.DiscordClientId=v);
+        note("O Discord para desktop precisa estar aberto. O ID identifica o aplicativo; a presença mostra título e artista/faixa ou estação, sem enviar o áudio.");
+        section("Gravações");
+        note("Em Rádios, clique em ● Gravar ou use Ctrl+R. Para finalizar, clique em ■ Parar ou pressione Ctrl+R novamente.");
+        var destination=new TextBlock{Text=RadioCapture.Root(o.RecordingFolder),TextWrapping=TextWrapping.Wrap,
+            FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,6,0,10)};
+        page.Children.Add(destination);
+        var buttons=new WrapPanel();page.Children.Add(buttons);
+        action(buttons,"Escolher pasta…",()=>{
+            using(var picker=new System.Windows.Forms.FolderBrowserDialog{ShowNewFolderButton=true,
+                Description="Salvar gravações das rádios em",SelectedPath=destination.Text}){
+                if(picker.ShowDialog()==System.Windows.Forms.DialogResult.OK)destination.Text=o.RecordingFolder=picker.SelectedPath;
+            }
+        });
+        action(buttons,"Restaurar padrão",()=>{o.RecordingFolder="";destination.Text=RadioCapture.Root("");});
+        note("Exemplo de organização dentro da pasta escolhida");
+        note(RadioCapture.BasePath("…","Minha Rádio",DateTime.Now)+".flac");
+        note("FLAC de 16 bits, capturado antes de volume e efeitos. Trocar de emissora, desconectar ou sair encerra o arquivo. A nova pasta vale para a próxima gravação.");
         action(footer,"Cancelar",w.Close);
         action(footer,"Salvar",()=>{
             if(o.Hotkeys && o.Keys.Distinct().Count()!=5){select(1);MessageBox.Show(w,"Escolha cinco teclas diferentes.");return;}
             o.Folders=String.Join("|",folders.Items.Cast<string>());
             o.Disabled=disabled.ToArray();
+            ApplyOptions(o);
             try{o.Save(SettingsFile);}catch(Exception ex){MessageBox.Show(w,ex.Message);return;}
-            ApplyOptions(o);w.Close();
+            w.Close();
         });
         panel.Body.Tag=select;
         select(0);return panel;

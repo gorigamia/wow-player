@@ -108,7 +108,7 @@ partial class Player {
         if(resizing)step=Math.Max(step,TimeSpan.TicksPerSecond/24);
         deadline=deadline==0 || now-deadline>step?now+step:deadline+step;
         if(visualizer==null && !radioActive && now>=seekDue){
-            seekDue=now+TimeSpan.TicksPerMillisecond*30;
+            seekDue=now+TimeSpan.TicksPerSecond/Math.Max(1,prefs.Fps);
             UpdateProgress(audio.Position);
         }
         double dt=lastFrame==0?1.0/prefs.Fps:(now-lastFrame)/(double)TimeSpan.TicksPerSecond;
@@ -191,6 +191,7 @@ partial class Player {
         plots.Children.Add(fullSpectrum);plots.Children.Add(largeScope);root.Children.Add(plots);window.Content=root;
         window.PreviewKeyDown+=(s,e)=>{
             if(e.Key==Key.Escape || e.Key==Key.F11)window.Close();
+            else if(e.Key==Key.R && Keyboard.Modifiers==ModifierKeys.Control)ToggleRecording();
             else if(e.Key==Key.Space)PlayPause();
             else if(e.Key==Key.V)SelectScope(prefs.Scope+1);
             else if(e.Key==Key.Right)Step(1);

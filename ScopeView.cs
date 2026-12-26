@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Runtime.InteropServices;
 
 // Only the UI thread owns the bitmap. If the compositor is still reading,
 // skip the stale frame rather than waiting in input or audio callbacks.
@@ -13,6 +14,7 @@ sealed class ScopeView:FrameworkElement {
     WriteableBitmap surface;
     int width,height;
     readonly int[] primary=new int[256],secondary=new int[256];
+    static readonly int[] blank=new int[1280*720];
     Color first,second;
     public static int Trigger(float[] values,int count,int stride){
         int fallback=0;
@@ -89,7 +91,7 @@ sealed class ScopeView:FrameworkElement {
     }
     public unsafe bool Refresh(){
         if(ActualWidth<4 || ActualHeight<4 || Channels<1 || Count<8)return false;
-        int w=Math.Min(1600,(int)ActualWidth),h=Math.Min(800,(int)ActualHeight);
+        int w=Math.Min(1280,(int)ActualWidth),h=Math.Min(720,(int)ActualHeight);
         if(Count>Samples.Length/Channels || Start<0 || Start>=Count)return false;
         if(surface==null || w!=width || h!=height){
             width=w;height=h;
@@ -103,7 +105,7 @@ sealed class ScopeView:FrameworkElement {
         if(!surface.TryLock(new Duration(TimeSpan.Zero)))return false;
         try{
             int* pixels=(int*)surface.BackBuffer;
-            for(int i=0;i<w*h;i++)pixels[i]=0;
+            Marshal.Copy(blank,0,surface.BackBuffer,w*h);
             if(GridLines){
                 if(h>=100){
                     for(int x=w/10;x<w;x+=Math.Max(1,w/10))

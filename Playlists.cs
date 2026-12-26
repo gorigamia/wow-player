@@ -57,6 +57,20 @@ partial class Player {
             int i=SelectedIndex();if(i<0){e.Handled=true;return;}
             string path=files[i];
             var menu=list.ContextMenu.Items;menu.Clear();
+            var row=rows[i];
+            if(row.Subtracks>1){
+                var tracks=new MenuItem{Header="Escolher trilha do jogo"};
+                for(int j=0;j<row.Subtracks;j++){
+                    int index=j;
+                    var select=new MenuItem{Header="Trilha "+(index+1),IsChecked=index==row.Subtrack};
+                    select.Click+=(a,b)=>{
+                        int pos=rows.IndexOf(row);if(pos<0)return;
+                        row.Subtrack=index;row.Length="—";Start(pos);scanCache.Store(row);
+                    };
+                    tracks.Items.Add(select);
+                }
+                menu.Add(tracks);
+            }
             var fav=new MenuItem{Header=favorites.Contains(path)?"Remover das favoritas":"Marcar favorita"};
             fav.Click+=(a,b)=>Favorite();menu.Add(fav);
             foreach(var item in playlists){

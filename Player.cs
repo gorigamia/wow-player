@@ -12,7 +12,9 @@ using Microsoft.Win32;
 using ManagedBass;
 
 partial class Player {
-    const string Formats="*.mp3;*.mp2;*.mp1;*.wav;*.wave;*.flac;*.ogg;*.oga;*.opus;*.mod;*.xm;*.it;*.s3m;*.mtm;*.mo3;*.mid;*.midi;*.aif;*.aiff;*.wv;*.ape;*.m4a;*.aac;*.wma;*.dsf;*.dff;*.oma;*.omg;*.aa3;*.aea;*.at3;*.at9;*.atrac;*.atrac3;*.at3p";
+    internal const string GameFormats="*.spc;*.vgm;*.vgz;*.gym;*.nsf;*.nsfe;*.gbs;*.ay;*.hes;*.kss;*.sap";
+    internal const string TrackerFormats="*.mod;*.xm;*.it;*.s3m;*.mtm;*.mo3;*.med;*.okt;*.m15;*.nst;*.stk;*.669;*.stm;*.umx;*.dbm;*.mptm;*.ptm;*.amf;*.far;*.ult;*.sfx;*.pt36";
+    const string Formats="*.mp3;*.mp2;*.mp1;*.wav;*.wave;*.flac;*.ogg;*.oga;*.opus;*.mid;*.midi;*.aif;*.aiff;*.wv;*.ape;*.m4a;*.aac;*.wma;*.dsf;*.dff;*.oma;*.omg;*.aa3;*.aea;*.at3;*.at9;*.atrac;*.atrac3;*.at3p;"+GameFormats+";"+TrackerFormats;
     const int Full=676;
     readonly PanelWindow main=new PanelWindow("WOW PLAYER",Full),
         queue=new PanelWindow("Fila de reprodução",392), eq=new PanelWindow("EQ",384);
@@ -26,6 +28,7 @@ partial class Player {
     readonly double[] levels=new double[52];
     readonly DispatcherTimer timer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(16)};
     readonly string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WOW Player");
+    readonly LibraryScanCache scanCache;
     int current=-1,repeat,theme;
     bool shuffle,updating,compact;
     double previous=65;
@@ -38,6 +41,7 @@ partial class Player {
     void Mark(Button b,bool active) {b.SetResourceReference(Control.ForegroundProperty,active?"accent":"ink"); if(active)b.SetResourceReference(Control.BackgroundProperty,"lcd");else b.Background=Brushes.Transparent;}
     Player(Audio engine) {
         audio=engine;
+        scanCache=new LibraryScanCache(Path.Combine(folder,"biblioteca.tsv"));
         BuildLayout();
         aeroPlay=Find<Button>("Play").Template;
         Click("Open",Open);
@@ -132,6 +136,7 @@ partial class Player {
     void Keys(object s,KeyEventArgs e) {
         if(e.Key==Key.P && Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Preferences();return;}
         if(e.OriginalSource is TextBox)return;
+        if(e.Key==Key.R && Keyboard.Modifiers==ModifierKeys.Control){ToggleRecording();e.Handled=true;return;}
         if(e.Key==Key.F10 || e.SystemKey==Key.F10 || (e.Key==Key.Escape && maximized))Zoom();
         else if(e.Key==Key.V && Keyboard.Modifiers==ModifierKeys.None)SelectScope(prefs.Scope+1);
         else if(e.Key==Key.L && Keyboard.Modifiers==ModifierKeys.Control)RadioDialog();
@@ -147,7 +152,7 @@ partial class Player {
         e.Handled=true;
     }
     void Open() {
-        var dialog=new OpenFileDialog{Multiselect=true,Filter="Músicas e playlists|"+Formats+";*.m3u;*.m3u8|Playlists|*.m3u;*.m3u8|Músicas|"+Formats};
+        var dialog=new OpenFileDialog{Multiselect=true,Filter="Músicas e playlists|"+Formats+";mod.*;*.m3u;*.m3u8|Jogos e MIDI|"+GameFormats+";*.mid;*.midi|Amiga e trackers|"+TrackerFormats+";mod.*|Playlists|*.m3u;*.m3u8|Músicas|"+Formats};
         if(dialog.ShowDialog(main.Win)==true) AddPaths(dialog.FileNames);
     }
     void Reset() {
@@ -180,6 +185,7 @@ partial class Player {
         else {timer.Stop();SetRendering(false);for(int i=0;i<bars.Length;i++){levels[i]=2;bars[i].ScaleY=2.0/29;}
             if(bigBars!=null)foreach(var bar in bigBars)((ScaleTransform)bar.RenderTransform).ScaleY=.005;
         }
+        UpdateDiscordPresence();
     }
     void PlayPause() {
         if(radioActive){Reset();return;}
@@ -199,7 +205,7 @@ partial class Player {
         if(playingEntry!=null && list.Items.Contains(playingEntry)){list.SelectedItem=playingEntry; list.ScrollIntoView(playingEntry);}
         string ext=Path.GetExtension(path).ToLowerInvariant();
         if((ext==".mid" || ext==".midi") && !audio.MidiReady) {
-            Status("Adicione default.sf2 ao lado do WOW Player e reinicie.");
+            Status("Escolha um SoundFont em Ctrl+P → Plug-ins de entrada e reinicie.");
             return;
         }
         if(!audio.Load(path,Volume.Value)){
@@ -218,7 +224,7 @@ partial class Player {
             return;
         }
         current=i;
-        if(!audio.PitchAvailable)eqMessage.Text="Pitch indisponível nesta faixa.";
+        if(!audio.PitchAvailable)eqMessage.Text="Velocidade, pitch ou reverso indisponível nesta faixa.";
         Find<TextBlock>("Song").Text=Path.GetFileNameWithoutExtension(path);
         Find<TextBlock>("Info").Text=Path.GetExtension(path).TrimStart('.').ToUpperInvariant()+"    /    "+(i+1).ToString("00");
         Status(Path.GetFileName(Path.GetDirectoryName(path)));
@@ -229,6 +235,7 @@ partial class Player {
         Find<TextBlock>("Total").Text=Clock(audio.Duration);
         State(play);
         DisplayTrack();
+        if(rows[i].Subtracks>1)Status("Trilha "+(rows[i].Subtrack+1)+" de "+rows[i].Subtracks+" • Botão direito para escolher outra");
         LoadCover(path);
     }
     void Step(int direction,bool automatic=false) {
@@ -252,23 +259,31 @@ partial class Player {
         SetRendering(main.Win.IsVisible && !VisualsHidden && timer.IsEnabled && (prefs.Spectrum || visualizer!=null));
         timer.Interval=TimeSpan.FromMilliseconds(VisualsHidden?100:50);
     }
+    internal static double PlaybackRemaining(double position,double duration,int speed,bool reverse){
+        if(duration<=0 || speed<1)return 0;
+        double media=reverse?Math.Max(0,position):Math.Max(0,duration-position);
+        return media/(speed/100.0);
+    }
     void Tick() {
         if(radioActive){PollRadio();return;}
         if(pendingSeek)return;
         if(audio.State==PlaybackState.Stopped){Step(1,true);return;}
         bool hiddenDisplay=VisualsHidden;
         if(rendering && prefs.Crossfade==0)return;
-        double position=audio.Position;
-        double remaining=audio.Duration-position;
-        if(hiddenDisplay){
-            // Poll more quickly close to the next transition.
-            int ms=remaining<=prefs.Crossfade+.25?20:100;
-            if(timer.Interval.TotalMilliseconds!=ms)timer.Interval=TimeSpan.FromMilliseconds(ms);
-        }
-        if(prefs.Crossfade>0 && current>=0 && temporary==null && audio.Duration>0 && position>0.15 &&
-           remaining<=Math.Min(prefs.Crossfade,audio.Duration*.48) &&
+        double position=audio.Position,duration=audio.Duration;
+        int speed=audio.ActiveSpeed;
+        bool reverse=audio.ActiveReverse;
+        double rate=Math.Max(.5,speed/100.0);
+        double remaining=PlaybackRemaining(position,duration,speed,reverse);
+        double fadeWindow=duration>0?Math.Min(prefs.Crossfade,duration/rate*.48):0;
+        bool nearTrackEnd=reverse?position<duration-.15:position>.15;
+        // Fast playback needs a shorter poll interval near the transition or it can pass the fade window between ticks.
+        int ms=remaining<=fadeWindow+.25?Math.Max(5,Math.Min(20,(int)Math.Ceiling(25/rate))):hiddenDisplay?100:50;
+        if(timer.Interval.TotalMilliseconds!=ms)timer.Interval=TimeSpan.FromMilliseconds(ms);
+        if(prefs.Crossfade>0 && current>=0 && temporary==null && duration>0 && nearTrackEnd &&
+           remaining<=fadeWindow &&
            (repeat!=0 || shuffle || list.Items.IndexOf(VisibleRow(current))+1<list.Items.Count)){
-            crossMs=Math.Max(50,(int)(remaining*1000));
+            crossMs=Math.Max(1,(int)Math.Ceiling(Math.Min(remaining,prefs.Crossfade)*1000));
             audio.FadeOut(crossMs);
             endFade.Stop();endFade.Interval=TimeSpan.FromMilliseconds(crossMs+40);endFade.Start();
             try{Step(1,true);}finally{crossMs=0;}
@@ -343,6 +358,7 @@ partial class Player {
                 player.StopWave();
                 player.worker.Wait();
                 player.radioWorker.Wait();
+                player.recordingTasks.Wait();
                 player.analysisTask.ContinueWith(t=>{},System.Threading.Tasks.TaskScheduler.Default).Wait();
             }
             return 0;

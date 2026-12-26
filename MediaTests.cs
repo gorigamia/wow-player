@@ -145,6 +145,19 @@ partial class Player {
             PollRadio();Check(radioLabel==song.Label,"radio UI");
             Check(liveStation.Label=="Minha rádio" && liveStation.Codec=="MP3" && liveStation.Song.Contains("Daft Punk"),"station label and tags");
             SelectScope(1);UpdateSpectrum();Render(main,"radio");SelectScope(0);
+            Check(RadioCapture.Clean("CON")=="_CON" && RadioCapture.Clean("a/b:c")=="a_b_c","recording names");
+            prefs.RecordingFolder=Path.GetFullPath("Gravações teste");
+            audio.Volume(0);
+            ToggleRecording();
+            var session=recording;
+            ShowStations();Render(main,"recording");Tab(false);
+            System.Threading.Thread.Sleep(800);
+            ToggleRecording();
+            Check(session.Writer.Wait(8000) && session.Saved!=null && session.Error==null,"FLAC recording "+session.Error);
+            Check(Path.GetFileName(Path.GetDirectoryName(session.Saved))==liveStation.Label,"radio folder");
+            float[] recorded=null;
+            ReadPeaks(session.Saved,System.Threading.CancellationToken.None,p=>recorded=p);
+            Check(recorded!=null && System.Linq.Enumerable.Max(recorded)>.01f,"muted capture");
             Reset();feed.Wait(3500);
             feed=Task.Run(()=>Feed(listener,music));
             radioPipe=RadioPipe.Open(url,Bass.CurrentDevice);
@@ -152,6 +165,9 @@ partial class Player {
             Check(audio.Play(),"stream fallback");
             bool ready=System.Threading.SpinWait.SpinUntil(()=>audio.State==PlaybackState.Playing && audio.Position>.02,6000);
             Check(ready,"network PCM "+audio.State);
+            liveStation=read[0];radioActive=true;
+            ToggleRecording();session=recording;System.Threading.Thread.Sleep(800);Reset();
+            Check(session.Writer.Wait(8000) && session.Saved!=null && session.Error==null,"close recording with station "+session.Error);
         }finally{Reset();listener.Stop();feed.Wait(3500);}
     }
 }

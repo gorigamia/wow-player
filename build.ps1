@@ -22,8 +22,14 @@ foreach ($name in 'bass','bassflac','bassopus','bassmidi','basswv','bassape','ba
 }
 Get-PlayerPackage bass_fx24 https://www.un4seen.com/files/z/0/bass_fx24.zip @('x64/bass_fx.dll','bass_fx.txt')
 Copy-PlayerFiles deps/x64/bass_fx.dll,deps/bass_fx.txt bin/atual
+$gs = 'https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/684543d5e5efaef08d02be50dcda8d552478fa60'
+if (!(Test-Path deps/GeneralUser-GS.sf2)) { Invoke-WebRequest -UseBasicParsing "$gs/GeneralUser-GS.sf2" -OutFile deps/GeneralUser-GS.sf2 }
+if (!(Test-Path deps/GeneralUser-LICENSE.txt)) { Invoke-WebRequest -UseBasicParsing "$gs/documentation/LICENSE.txt" -OutFile deps/GeneralUser-LICENSE.txt }
+if ((Get-FileHash deps/GeneralUser-GS.sf2).Hash -ne "9575028C7A1F589F5770FCCC8CFF2734566AF40CD26ED836944E9A5152688CFE" -or
+    (Get-FileHash deps/GeneralUser-LICENSE.txt).Hash -ne "7B32EFEFDF95CE38A043799F0659853DDC00FBAA14D8C50F0ACA16B9B8B405BE") {throw 'Invalid GeneralUser GS files'}
+Copy-PlayerFiles deps/GeneralUser-GS.sf2,deps/GeneralUser-LICENSE.txt bin/atual
 Get-PlayerPackage tags https://api.nuget.org/v3-flatcontainer/taglibsharp/2.3.0/taglibsharp.2.3.0.nupkg @("lib/net462/TagLibSharp.dll")
-Copy-PlayerFiles deps/lib/net462/TagLibSharp.dll, README.md, AutoEq-LICENSE.txt, Perfis.md bin/atual
+Copy-PlayerFiles deps/lib/net462/TagLibSharp.dll, README.md, AutoEq-LICENSE.txt, Perfis.md, icons/wow-player.ico bin/atual
 tar.exe -xf deps/tags.zip -C deps TagLibSharp.nuspec
 Copy-PlayerFiles deps/TagLibSharp.nuspec bin/atual/TagLibSharp-license.txt
 $ff = "imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v7.1.exe"
@@ -39,7 +45,7 @@ if (!(Test-Path deps/COPYING.GPLv3)) {
 }
 Copy-PlayerFiles deps/COPYING.GPLv3 bin/atual/FFmpeg-GPLv3.txt
 $framework = "$env:windir/Microsoft.NET/Framework64/v4.0.30319"
-& "$framework/csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /unsafe "/out:bin/atual/WOW Player.exe" "/lib:$framework/WPF" /r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll,bin/atual/ManagedBass.dll,bin/atual/TagLibSharp.dll,System.Windows.Forms.dll,System.Drawing.dll,System.Net.Http.dll,System.Web.Extensions.dll /resource:Shell.xaml /resource:Deck.xaml *.cs
+& "$framework/csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /unsafe "/out:bin/atual/WOW Player.exe" "/win32icon:icons/wow-player.ico" "/lib:$framework/WPF" /r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll,bin/atual/ManagedBass.dll,bin/atual/TagLibSharp.dll,System.Windows.Forms.dll,System.Drawing.dll,System.Net.Http.dll,System.Web.Extensions.dll /resource:Shell.xaml /resource:Deck.xaml *.cs
 if ($LASTEXITCODE) { throw "Build failed" }
 
 

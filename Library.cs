@@ -15,6 +15,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 class TrackRow:INotifyPropertyChanged {
+    public int Subtracks=1,Subtrack;
+    static readonly HashSet<string> gameTypes=new HashSet<string>((Player.GameFormats+";"+Player.TrackerFormats).Split(';').Select(s=>s.Substring(2)),StringComparer.OrdinalIgnoreCase);
     public static string Pattern="%title%";
     public string Label {get{return Options.Format(Pattern,this);}}
     public double Db;
@@ -51,10 +53,14 @@ class TrackRow:INotifyPropertyChanged {
         FileName=path;Title=Path.GetFileNameWithoutExtension(path);
         Folder=Path.GetDirectoryName(path)??"";
         Codec=Path.GetExtension(path).TrimStart('.').ToUpperInvariant();
+        if(Path.GetFileName(path).StartsWith("mod.",StringComparison.OrdinalIgnoreCase)){
+            Title=Path.GetFileName(path).Substring(4);Codec="MOD";
+        }
         Original=this;
         Year=Number=Artist=Album=Bits=Rate=Kbps=Gain=Length="—";
     }
-    public void Read(System.Threading.CancellationToken token){
+    public void Read(System.Threading.CancellationToken token,LibraryScanCache cache=null){
+        if(cache!=null && cache.TryRead(this,token))return;
         try {
             using(var f=Codec=="WAVE"?TagLib.File.Create(FileName,"taglib/wav",TagLib.ReadStyle.Average):TagLib.File.Create(FileName)){
                 var p=f.Properties;var t=f.Tag;
@@ -75,9 +81,10 @@ class TrackRow:INotifyPropertyChanged {
                 else if(desc.Contains("VORBIS"))Codec="Vorbis";
             }
         } catch(Exception){}
-        if(Decoder.Atrac(FileName) || (Length=="—" && (Codec=="WAVE" || Codec=="M4A" || Codec=="OGA"))){
+        if(gameTypes.Contains(Codec) || Decoder.Atrac(FileName) || (Length=="—" && (Codec=="WAVE" || Codec=="M4A" || Codec=="OGA"))){
             try{Decoder.Probe(this,token);}catch(OperationCanceledException){throw;}catch(Exception){}
         }
+        if(cache!=null)cache.Store(this);
     }
 }
 
@@ -325,9 +332,12 @@ partial class Player {
         }
         folders.IsExpanded=true;
     }
+    bool AcceptsFile(string path){
+        return extensions.Contains(Path.GetExtension(path)) || Path.GetFileName(path).StartsWith("mod.",StringComparison.OrdinalIgnoreCase);
+    }
     IEnumerable<string> Walk(string path,System.Threading.CancellationToken token){
         token.ThrowIfCancellationRequested();
-        if(!Directory.Exists(path)){if(extensions.Contains(Path.GetExtension(path)) && File.Exists(path))yield return path;yield break;}
+        if(!Directory.Exists(path)){if(AcceptsFile(path) && File.Exists(path))yield return path;yield break;}
         FileSystemInfo[] paths;
         try{paths=new DirectoryInfo(path).GetFileSystemInfos();}
         catch(IOException){yield break;}catch(UnauthorizedAccessException){yield break;}
@@ -336,7 +346,7 @@ partial class Player {
             if((child.Attributes&FileAttributes.ReparsePoint)!=0)continue;
             if(child is DirectoryInfo){
                 foreach(string f in Walk(child.FullName,token))yield return f;
-            }else if(extensions.Contains(child.Extension))yield return child.FullName;
+            }else if(AcceptsFile(child.Name))yield return child.FullName;
         }
     }
     void DisplayTrack(){
@@ -346,7 +356,7 @@ partial class Player {
         Find<TextBlock>("Info").Text=r.Codec+"     /     "+r.Bits+"     /     "+r.Rate+" kHz     /     "+r.Kbps+" kbps";
         Status(cardArtist.Text=r.Artist=="—"?Path.GetFileName(Path.GetDirectoryName(r.FileName)):r.Artist+(r.Album=="—"?"":"   •   "+r.Album)+(r.Year=="—"?"":"   •   "+r.Year)+(r.Number=="—"?"":"   •   Nº "+r.Number));
         main.Caption.Text=compact?r.Title:"WOW PLAYER";
-        UpdateTitle();
+        UpdateTitle();UpdateDiscordPresence();
     }
     void ShowCover(BitmapSource art){
         artVersion++;

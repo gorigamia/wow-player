@@ -1,6 +1,6 @@
 # WOW Player
 
-Reprodutor de música para Windows, macOS e Linux com forma de onda interativa, equalizador de 10 bandas, 26 perfis de fones e painéis destacáveis. Ouça seus arquivos locais sem internet ou abra uma rádio por URL.
+Reprodutor de música para Windows, macOS e Linux com forma de onda interativa, equalizador de 10 bandas, controles de graves, agudos, largura estéreo e velocidade, 26 perfis de fones e painéis destacáveis. Ouça seus arquivos locais sem internet ou abra uma rádio por URL.
 
 ![WOW Player no Linux com o perfil AKG K52 e o osciloscópio estéreo](docs/wow-linux.png)
 
@@ -44,6 +44,18 @@ Os pacotes foram testados com saída de áudio virtual no Ubuntu 24.04 e no Arch
 
 Player local para Windows x64, feito com C# e WPF. Execute bin\WOW Player.exe mantendo as DLLs ao lado dele. A reprodução local funciona sem internet.
 
+## Gravação de rádio no Windows
+
+Na compilação com gravador, abra **Ctrl+P → Gravações → Escolher pasta** e salve. O padrão é **Músicas → WOW Player → Gravações**. Conecte a rádio e use **● Gravar** ou **Ctrl+R**. Pressione novamente para encerrar e use **Gravações** para abrir a pasta. Trocar de estação, desconectar ou fechar o player também finaliza a gravação.
+
+Cada sessão gera um arquivo FLAC de 16 bits. O player usa a data e hora locais de início e o nome personalizado da rádio, quando houver. Exemplo de caminho relativo:
+
+```text
+2026-12-21\Minha Rádio\2026-12-21 17-35-20 - Minha Rádio.flac
+```
+
+A captura acontece antes do volume, do equalizador e dos efeitos. O FLAC preserva o áudio decodificado na resolução de gravação. A qualidade original da transmissão ainda depende da emissora. O FFmpeg precisa ficar junto ao executável.
+
 ## Janela, visor e rádio
 
 - Arraste as bordas ou os cantos do console e dos módulos flutuantes. F10 maximiza o conjunto na área útil e restaura a disposição anterior.
@@ -56,7 +68,7 @@ Player local para Windows x64, feito com C# e WPF. Execute bin\WOW Player.exe ma
 
 ## Pitch, fones e sugestão de EQ
 
-- Arraste o knob de Pitch para cima ou para baixo, use a roda, as setas ou os botões − e +. Cada passo equivale a um semitom (st). A faixa é de −12 a +12. Dois cliques ou Home voltam a zero. O BASS_FX preserva o andamento. Alguns formatos multicanal podem não aceitar pitch. O primeiro ajuste pode causar uma pausa breve ao abrir o processador.
+- Arraste o knob de Pitch para cima ou para baixo, use a roda, as setas ou os botões − e +. Cada passo equivale a um semitom (st). A faixa é de −12 a +12. Dois cliques ou Home voltam a zero. A velocidade (0,50× a 12,00×) tem controle separado. Até 6× preserva o pitch; acima de 6× também altera o tom. O botão Reverso, no painel EQ, reproduz a faixa ao contrário. O Pitch altera a altura sem mudar a duração. Alguns formatos podem não aceitar esses processadores. O primeiro ajuste pode causar uma pausa breve ao abrir o processador.
 - O botão Mono alterna entre a mistura dos canais e o áudio original. O ajuste é o mesmo de Ctrl+P → Reprodução.
 - Fone começa em Sem correção. Para o AKG K52, escolha AKG K52. O perfil aplica a curva e −8 dB de pré-amplificação. O volume percebido pode mudar ao alternar perfis. Pitch, fone e mono são guardados ao fechar.
 - Os controles deslizantes mantêm seu EQ manual. Os números arredondados e a curva representam o total do ajuste manual, da correção de fone e da sugestão da faixa, limitado a ±15 dB por banda. Passe o ponteiro em uma banda para ver os valores separados. Zerar limpa os controles manuais. Para desativar o perfil, escolha Sem correção.
@@ -69,13 +81,14 @@ Use a engrenagem do console ou Ctrl+P em qualquer módulo. Salvar grava %LOCALAP
 
 - Geral controla janelas, bandeja, instância única e restauração da fila. Use %title%, %artist%, %album%, %year%, %track% ou %codec% nos títulos. A rolagem é para títulos compridos no visor.
 - Atalhos globais ficam desativados inicialmente. Quando ativados, use Ctrl+Alt com as teclas escolhidas para reprodução, faixa e volume.
-- Reprodução oferece ReplayGain por faixa, mono, quantização de 24 bits e dither, pré-amplificação, compressor, reverb e crossfade automático. O ganho combinado é limitado ao intervalo de −48 a +18 dB. Ganhos positivos podem saturar. A resolução de saída depende do dispositivo. O crossfade se limita a 48% da duração da faixa atual e requer arquivos com abertura rápida pelo BASS. Não há modo gapless dedicado.
+- Reprodução oferece ReplayGain por faixa, graves e agudos, largura estéreo, velocidade que preserva o pitch, mono, quantização de 24 bits e dither, pré-amplificação, compressor configurável por limiar e razão, limitador de pico, AGC opcional, reverb e crossfade automático. ReplayGain depende de tags disponíveis; o AGC nivela o sinal em tempo real e limita o ganho adicional. O limitador opcional reduz picos antes da saída; sem ele, ganhos positivos ainda podem saturar. A resolução final depende do dispositivo. O crossfade se limita a 48% da duração da faixa atual e requer arquivos com abertura rápida pelo BASS. Não há modo gapless dedicado.
 - Equalizador importa e exporta .wowequalizer com dez bandas e ganho de entrada. Aplique as alterações com Salvar.
 - Saída de áudio seleciona dispositivo, saída padrão do BASS ou DirectSound, taxa solicitada e buffer. Reinicie para aplicar. O dispositivo e o Windows podem impor outra taxa.
-- Visual oferece as skins Vidro Aero e Console retrô, três temas, encaixe magnético, opacidade e escala. Reinicie para aplicar a escala. F11 abre o visor em tela cheia. Esc ou dois cliques fecham a visualização.
-- Biblioteca recebe notificações de arquivos novos, agrupa mudanças por dois segundos e confere as pastas a cada dez minutos para recuperar eventos perdidos. Exclusões externas não apagam entradas automaticamente durante a sessão. O histórico é opcional e registra a contagem de reproduções em historico.tsv. Cada linha das buscas salvas cria um filtro dinâmico na árvore.
+- Visual oferece as skins Vidro Aero e Console retrô, três temas, encaixe magnético, opacidade e escala. Reinicie para aplicar a escala. F11 abre o visor em tela cheia. Esc ou dois cliques fecham a visualização. O limite de FPS também controla a frequência de atualização do progresso; o desenho de forma de onda em tela cheia é limitado a 1280×720 para reduzir o custo de renderização.
+- Biblioteca recebe notificações de arquivos novos, agrupa mudanças por dois segundos e confere as pastas a cada dez minutos para recuperar eventos perdidos. Tags e propriedades são lidas em lotes paralelos de até quatro arquivos e armazenadas em biblioteca.tsv; tamanho e data de modificação invalidam entradas antigas. Exclusões externas não apagam entradas automaticamente durante a sessão. O histórico é opcional e registra a contagem de reproduções em historico.tsv. Cada linha das buscas salvas cria um filtro dinâmico na árvore.
 - Plug-ins de entrada controla os decodificadores BASS incluídos e o SoundFont. Reinicie após alterar os plug-ins. A conversão auxiliar pelo FFmpeg pode continuar abrindo arquivos se um plugin for desativado.
 - Tipos de arquivo registra o WOW Player para as extensões de música e playlist escolhidas, apenas para o usuário atual. Escolha os padrões nas configurações do Windows. Não mova a pasta após o registro sem registrar novamente.
+- Discord Rich Presence publica título e artista/álbum da faixa ou a estação e música ao vivo. Configure o Application ID e ative/desative o recurso nessa página; o Discord para desktop precisa estar aberto. O player envia somente os metadados da reprodução, nunca o áudio.
 - O modo de instância única entra em vigor após reiniciar. As novas aberturas são encaminhadas à instância existente.
 
 Não há suporte a skins ou plug-ins binários do Winamp, ASIO, WaveOut, WASAPI exclusivo, transmissão SHOUTcast, reprodução de vídeo ou gerenciamento dedicado de CDs e dispositivos portáteis.
@@ -108,26 +121,27 @@ O seletor e a importação por arraste reconhecem 35 extensões.
 - WMA, AAC e M4A com AAC usam os componentes de mídia disponíveis ou o decodificador auxiliar.
 - ATRAC sem proteção em AEA, OMA, OMG, AA3, AT3, AT3P, AT9, ATRAC e ATRAC3 depende do conteúdo do arquivo. Se o BASS não conseguir abrir uma faixa, o FFmpeg prepara um WAV temporário local em segundo plano. A conversão requer espaço em disco e pode atrasar o início da reprodução.
 - DSF e DFF para áudio DSD convertido para PCM na reprodução.
-- MOD, XM, IT, S3M, MTM e MO3 para módulos musicais.
-- MID e MIDI exigem um banco SoundFont chamado default.sf2 ao lado do executável. O banco não está incluído.
+- DOS e General MIDI em arquivos MID e MIDI. A compilação inclui [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS) de S. Christian Collins e o aviso GeneralUser-LICENSE.txt. Para trocar instrumentos, selecione um SoundFont em **Ctrl+P → Plug-ins de entrada** e reinicie. Um arquivo local default.sf2 tem preferência sobre o banco incluído quando o modo automático está ativo.
+- SNES em SPC e Mega Drive em VGM, VGZ e GYM. O player aceita também NSF, NSFE, GBS, AY, HES, KSS e SAP conforme suporte do Game Music Emu. Quando o decodificador indicar várias trilhas no mesmo arquivo, use **Botão direito → Escolher trilha do jogo**. Use arquivos de música extraídos, sem ROM ou arquivo ZIP.
+- Amiga e trackers em MOD, inclusive nomes do tipo mod.intro, XM, IT, S3M, MTM, MO3 e formatos adicionais do OpenMPT como MED e OKT. A leitura de formatos que dependem do FFmpeg requer a conversão auxiliar habilitada. O player prepara um WAV temporário em segundo plano e precisa de espaço em disco.
 
 A extensão identifica o tipo esperado. A abertura depende do codec interno e de o arquivo estar íntegro e sem proteção. A forma de onda requer duração conhecida e decodificação com acesso à faixa.
 
 ## Compilação
 
-Em PowerShell na pasta do projeto, execute .\build.ps1. Requer Windows x64 com .NET Framework 4.8 e tar.exe. A primeira compilação baixa ManagedBass 4.0.2 e [TagLibSharp 2.3.0](https://github.com/mono/taglib-sharp) (LGPL-2.1-only) do NuGet e os arquivos BASS, BASS_FX, BASSFLAC, BASSOPUS, BASSMIDI, BASSWV, BASSAPE, BASSALAC, BASSWMA, BASSDSD e BASSHLS da Un4seen para deps. As versões nativas são as dos pacotes disponíveis no momento do download. Os avisos dos componentes acompanham o executável. A compilação também extrai o FFmpeg 7.1 de imageio-ffmpeg 0.6.0 e inclui a GPLv3. Consulte [o código do FFmpeg](https://github.com/FFmpeg/FFmpeg/tree/n7.1) e os termos das bibliotecas antes de distribuir ou comercializar. A versão compilada fica em bin\atual.
+Em PowerShell na pasta do projeto, execute .\build.ps1. Requer Windows x64 com .NET Framework 4.8 e tar.exe. A primeira compilação baixa ManagedBass 4.0.2 e [TagLibSharp 2.3.0](https://github.com/mono/taglib-sharp) (LGPL-2.1-only) do NuGet e os arquivos BASS, BASS_FX, BASSFLAC, BASSOPUS, BASSMIDI, BASSWV, BASSAPE, BASSALAC, BASSWMA, BASSDSD e BASSHLS da Un4seen para deps. As versões nativas são as dos pacotes disponíveis no momento do download. Os avisos dos componentes acompanham o executável. A compilação também extrai o FFmpeg 7.1 de imageio-ffmpeg 0.6.0 e inclui a GPLv3. Consulte [o código do FFmpeg](https://github.com/FFmpeg/FFmpeg/tree/n7.1) e os termos das bibliotecas antes de distribuir ou comercializar. A versão compilada fica em bin\atual. O executável e as janelas usam icons\wow-player.ico; para regenerá-lo a partir do desenho vetorial do script, execute powershell -ExecutionPolicy Bypass -File scripts\create-icon.ps1.
 
 ## Desempenho
 
 O visor acompanha os quadros do WPF e respeita o limite de atualização em Ctrl+P. A atualização do progresso é separada da análise de áudio. O player dispensa a análise quando o visor está oculto. A tela cheia funciona também nos modos compactos.
 
-A memória de formas de onda guarda até 96 faixas por sessão, com 640 picos por faixa. Trocar o arquivo invalida a entrada se mudar seu tamanho ou a data de modificação. A partir de 500 faixas, a busca espera 130 ms entre teclas. O player mantém o texto de busca enquanto as faixas estão na biblioteca.
+A memória de formas de onda guarda até 96 faixas por sessão, com 640 picos por faixa. Trocar o arquivo invalida a entrada se mudar seu tamanho ou a data de modificação. A análise do osciloscópio limita o bitmap a 1280×720 e limpa os pixels por cópia de memória, evitando laços gerenciados sobre a tela inteira. A partir de 500 faixas, a busca espera 130 ms entre teclas. O player mantém o texto de busca enquanto as faixas estão na biblioteca. O cache persistente de tags evita reler metadados inalterados entre sessões.
 
 O comando de teste & "..\bin\atual\WOW Player.exe" --benchmark executado na pasta deps cria um WAV estéreo de 30 segundos, usa a saída virtual e mede trabalho de interface fora da tela, releituras da onda e busca em 5 mil entradas sintéticas. O resultado fica em test-output\benchmark.txt. As alocações gerenciadas acumuladas não são o consumo de RAM. O teste não mede FPS, utilização real da GPU ou latência de uma placa de áudio.
 
 ## Verificação
 
-Dentro de deps, execute & "..\bin\atual\WOW Player.exe" --test | Out-Null e consulte test-output\test.log. O teste usa a saída virtual do BASS, gera um WAV de 1 kHz, mede o ganho pelo espectro, verifica os plugins, os picos de áudio, pausa, busca pela forma de onda e transições da fila e renderiza as janelas em PNG. Use uma pasta de teste separada porque os arquivos de test-output são sobrescritos.
+Dentro de deps, execute & "..\bin\atual\WOW Player.exe" --test | Out-Null e consulte test-output\test.log. O teste usa a saída virtual do BASS, gera um WAV de 1 kHz, mede o ganho pelo espectro, verifica plugins, pitch e velocidade, persistência das novas opções e cache de tags, os picos de áudio, pausa, busca pela forma de onda e transições da fila e renderiza as janelas em PNG. Use uma pasta de teste separada porque os arquivos de test-output são sobrescritos.
 
 
 O teste também verifica a gravação das listas e o reencaixe dos três painéis. Se tone.flac estiver presente em test-output, cria uma cópia de demonstração com tags e capa para verificar a prévia, os filtros e os três temas. Os testes usam arquivos sintéticos.

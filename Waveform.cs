@@ -21,12 +21,12 @@ partial class Player {
     void RequestSeek(double seconds,bool dragging){
         if(updating || !audio.Loaded || radioActive)return;
         pendingSeek=dragging;
-        if(!dragging)audio.Position=seconds;
+        if(!dragging){audio.Position=seconds;UpdateDiscordPresence();}
     }
     void CommitSeek(){
         if(!pendingSeek)return;
         pendingSeek=false;
-        if(audio.Loaded && !radioActive)audio.Position=Seek.Value;
+        if(audio.Loaded && !radioActive){audio.Position=Seek.Value;UpdateDiscordPresence();}
     }
     readonly TranslateTransform cursorOffset=new TranslateTransform();
     // Accessed only from the serial waveform worker. 96 x 640 floats = 240 KiB.

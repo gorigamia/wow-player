@@ -48,6 +48,7 @@ partial class Audio : IDisposable {
             if(Bass.PluginLoad(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,plugin+".dll"))==0)
                 MissingPlugins+=" "+plugin;
         var font=Settings.Soundfont!=""?Settings.Soundfont:Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"default.sf2");
+        if(!File.Exists(font))font=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeneralUser-GS.sf2");
         MidiReady=File.Exists(font) && BASS_SetConfigPtr(0x80010403u,font); // MIDI_DEFFONT | UNICODE
     }
     public void Volume(double level) {
@@ -83,6 +84,7 @@ partial class Audio : IDisposable {
             if(module) Bass.MusicFree(channel); else Bass.StreamFree(channel);
             channel=0;
         }
+        pitched=false;reverseStream=false;sourceFrequency=0;activePitch=0;activeSpeed=100;activeReverse=false;
     }
     public static int OpenFile(string path,BassFlags flags,out bool tracker) {
         int stream=Bass.CreateStream(path,0,0,flags);
@@ -94,10 +96,13 @@ partial class Audio : IDisposable {
         if(!Ready) return false;
         openedPath=path;
         module=false;
-        if(Settings.Pitch!=0)channel=PitchStream(path,Settings.Pitch);
+        if(Settings.Pitch!=0 || Settings.Speed!=100 || Settings.Reverse)
+            channel=PitchStream(path,Settings.Pitch,Settings.Speed,Settings.Reverse,out sourceFrequency);
         pitched=Loaded;
+        reverseStream=pitched && Settings.Reverse;
         if(!pitched)channel=OpenFile(path,BassFlags.Float,out module);
         if(!Loaded)return false;
+        activePitch=pitched?Settings.Pitch:0;activeSpeed=pitched?Settings.Speed:100;activeReverse=pitched&&Settings.Reverse;
         InitializeChannel(volume);
         return true;
     }
@@ -106,6 +111,7 @@ partial class Audio : IDisposable {
         samples=null;
         UpdateProcessor();
         var info=Bass.ChannelGetInfo(channel);frequency=info.Frequency;Channels=info.Channels;
+        if(sourceFrequency<=0)sourceFrequency=info.Frequency;
         Duration=Bass.ChannelBytes2Seconds(channel,Bass.ChannelGetLength(channel));
         Volume(volume);
         EnableEq();

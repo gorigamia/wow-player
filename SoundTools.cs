@@ -9,7 +9,8 @@ using System.Threading;
 using System.Threading.Tasks;
 
 partial class Player {
-    Button mono,analyze,compare;
+    Button mono,reverse,analyze,compare;
+    Slider bassSlider,trebleSlider,widthSlider,speedSlider;
     ComboBox phones;
     TextBlock pitchValue,eqMessage;
     RotateTransform dial;
@@ -24,12 +25,13 @@ partial class Player {
         int boost=0;
         for(int i=0;i<10;i++){
             int extra=listening?recommendation[i]:0;
+            int tone=i<2?prefs.Bass:i>=8?prefs.Treble:0;
             boost=Math.Max(boost,extra);
             if(changed>=0 && changed!=i)continue;
-            float gain=(float)Math.Max(-15,Math.Min(15,model.Bands[i]+eqSliders[i].Value+extra));
+            float gain=(float)Math.Max(-15,Math.Min(15,model.Bands[i]+eqSliders[i].Value+extra+tone));
             bool ok=audio.Band(i,gain);
             gainsText[i].Text=ok?Math.Round(gain,MidpointRounding.AwayFromZero).ToString("+0;-0;0"):"!";
-            eqSliders[i].ToolTip=String.Format("{0} Hz • Total {1:0.0} dB\nManual {2} • Fone {3:0.0} • Faixa {4}",Audio.Hz[i],gain,eqSliders[i].Value,model.Bands[i],extra);
+            eqSliders[i].ToolTip=String.Format("{0} Hz • Total {1:0.0} dB\nManual {2} • Fone {3:0.0} • Faixa {4} • {5}",Audio.Hz[i],gain,eqSliders[i].Value,model.Bands[i],extra,i<2?"Graves "+tone+" dB":i>=8?"Agudos "+tone+" dB":"Tom 0 dB");
         }
         double compensation=model.Preamp-boost;
         if(compensation!=audio.Compensation){audio.Compensation=compensation;audio.Volume(Volume.Value);}
@@ -82,7 +84,46 @@ partial class Player {
         };
         return knob;
     }
+    Slider SoundControl(StackPanel stack,string label,int min,int max,int value,int tick,Func<int,string> format,Action<int> change){
+        var row=new DockPanel{Height=32,Margin=new Thickness(0,1,0,1)};
+        row.Children.Add(new TextBlock{Text=label,Width=66,VerticalAlignment=VerticalAlignment.Center,FontSize=10,FontWeight=FontWeights.SemiBold});
+        var valueText=new TextBlock{Text=format(value),Width=48,TextAlignment=TextAlignment.Right,VerticalAlignment=VerticalAlignment.Center};
+        valueText.SetResourceReference(TextBlock.ForegroundProperty,"accent");
+        DockPanel.SetDock(valueText,Dock.Right);row.Children.Add(valueText);
+        var slider=new Slider{Minimum=min,Maximum=max,Value=value,TickFrequency=tick,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};
+        slider.ValueChanged+=(s,e)=>{int next=(int)Math.Round(e.NewValue);valueText.Text=format(next);change(next);};
+        row.Children.Add(slider);stack.Children.Add(row);return slider;
+    }
+    void SetSpeed(int value){
+        value=Math.Max(50,Math.Min(1200,value));
+        if(audio.Live){prefs.Speed=value;if(eqMessage!=null)eqMessage.Text="Velocidade salva para a próxima faixa local.";return;}
+        int previous=prefs.Speed;
+        if(!audio.ChangeSpeed(value,Volume.Value)){
+            if(eqMessage!=null)eqMessage.Text="Velocidade indisponível neste formato.";
+            prefs.Speed=previous;
+            if(speedSlider!=null && speedSlider.Value!=previous)speedSlider.Value=previous;
+            return;
+        }
+        prefs.Speed=value;
+    }
+    void SetReverse(bool value){
+        if(value==prefs.Reverse)return;
+        if(audio.Live){prefs.Reverse=value;Mark(reverse,value);if(eqMessage!=null)eqMessage.Text="Reverso salvo para a próxima faixa local.";return;}
+        if(!audio.ChangeReverse(value,Volume.Value)){
+            if(eqMessage!=null)eqMessage.Text="Reverso indisponível neste formato.";
+            return;
+        }
+        prefs.Reverse=value;Mark(reverse,value);
+    }
     void BuildSoundTools(StackPanel stack){
+        bassSlider=SoundControl(stack,"GRAVES",-12,12,prefs.Bass,1,v=>v.ToString("+0;-0;0")+" dB",v=>{prefs.Bass=v;UpdateCurve();});
+        trebleSlider=SoundControl(stack,"AGUDOS",-12,12,prefs.Treble,1,v=>v.ToString("+0;-0;0")+" dB",v=>{prefs.Treble=v;UpdateCurve();});
+        widthSlider=SoundControl(stack,"ESTÉREO",0,200,prefs.StereoWidth,10,v=>v+"%",v=>{prefs.StereoWidth=v;audio.ApplyChannelMode();});
+        speedSlider=SoundControl(stack,"VELOCIDADE",50,1200,prefs.Speed,25,v=>(v/100.0).ToString("0.00")+"×",SetSpeed);
+        var direction=new DockPanel{Margin=new Thickness(0,0,0,7)};
+        direction.Children.Add(new TextBlock{Text="DIREÇÃO",Width=66,VerticalAlignment=VerticalAlignment.Center,FontSize=10,FontWeight=FontWeights.SemiBold});
+        reverse=EqButton("REVERSO","Alternar reprodução normal e reversa",()=>SetReverse(!prefs.Reverse));
+        direction.Children.Add(reverse);stack.Children.Add(direction);
         var pitch=new DockPanel{Margin=new Thickness(0,6,0,5)};
         mono=EqButton("Mono","Misturar os canais em mono",()=>{
             prefs.Mono=!prefs.Mono;Mark(mono,prefs.Mono);
@@ -120,7 +161,7 @@ partial class Player {
     }
     void SyncTools(){
         phones.SelectedIndex=Math.Max(0,Array.FindIndex(Headphones.All,x=>x.Name==prefs.Headphone));
-        PaintDial();Mark(mono,prefs.Mono);UpdateCurve();
+        PaintDial();Mark(mono,prefs.Mono);Mark(reverse,prefs.Reverse);UpdateCurve();
     }
     void ClearSuggestion(){
         if(analysis!=null){analysis.Cancel();analysis=null;}

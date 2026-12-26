@@ -90,21 +90,60 @@ partial class Player {
         System.Threading.Thread.Sleep(350);
         Check(audio.Analyze() && audio.Spectrum[93]>.01 && audio.Spectrum[93]>audio.Spectrum[46]*4,"pitch octave");
         Check(audio.ChangePitch(0,35),"pitch reset");
+        audio.Position=.25;
+        Check(audio.ChangeSpeed(1200,35),"set playback speed 12x");
+        double fastPosition=audio.Position;
+        System.Threading.Thread.Sleep(160);
+        Check(audio.State==PlaybackState.Playing && audio.Position-fastPosition>1.2,"12x playback rate");
+        audio.Clear();Check(audio.Load(Path.GetFullPath("tone.wav"),35),"slow speed source");
+        Check(audio.ChangeSpeed(50,35) && audio.Play(),"set playback speed 0.5x");
+        double slowPosition=audio.Position;
+        System.Threading.Thread.Sleep(200);
+        Check(audio.State==PlaybackState.Playing && audio.Position>slowPosition+.04 && audio.Position<slowPosition+.2,"0.5x playback rate "+(audio.Position-slowPosition).ToString("0.000"));
+        Check(audio.ChangeSpeed(100,35),"restore playback speed");
+        Check(Audio.AutomaticGain(.01,.05)==4 && Audio.AutomaticGain(.01,1.5)*1.5<=.970001,"AGC peak safety");
+        audio.Position=3.5;
+        Check(audio.ChangeReverse(true,35),"reverse enable");
+        double reversePosition=audio.Position;
+        System.Threading.Thread.Sleep(250);
+        Check(audio.State==PlaybackState.Playing && audio.Position<reversePosition-.1,"reverse playback");
+        audio.Pause();double pausedReverse=audio.Position;
+        System.Threading.Thread.Sleep(80);
+        Check(audio.State==PlaybackState.Paused && Math.Abs(audio.Position-pausedReverse)<.05,"reverse pause");
+        audio.Position=4.2;Check(Math.Abs(audio.Position-4.2)<.1,"reverse seek");
+        Check(audio.Play(),"reverse resume");double seekReverse=audio.Position;
+        System.Threading.Thread.Sleep(120);
+        Check(audio.Position<seekReverse-.1,"reverse resume direction");
+        audio.Pause();double pausedAtSwitch=audio.Position;double expectedLevel=audio.CurrentLevel;
+        Check(audio.ChangeReverse(false,35) && audio.State==PlaybackState.Paused && Math.Abs(audio.Position-pausedAtSwitch)<.08,"reverse switch preserves paused state");
+        Check(Math.Abs(audio.CurrentLevel-expectedLevel)<.001,"gain is restored after processing setup");
+        Check(audio.Play(),"normal resume after reverse switch");double normalPosition=audio.Position;
+        System.Threading.Thread.Sleep(100);
+        Check(audio.Position>normalPosition+.05 && Math.Abs(audio.CurrentLevel-expectedLevel)<.001,"normal direction and restored gain after reverse switch");
         audio.Clear();
         SoundTest();
         var optionsPanel=MakePreferences();
         Render(optionsPanel,"options");
         var selectPage=(Action<int>)optionsPanel.Body.Tag;
-        for(int j=1;j<9;j++){selectPage(j);Render(optionsPanel,"pref"+j);}
-        var config=new Options{Pitch=-3,Headphone="AKG K52",Mono=true,Top=true,Preamp=4,Replay=true,Soundfont="á.sf2"};
+        for(int j=1;j<10;j++){selectPage(j);Render(optionsPanel,"pref"+j);}
+        var config=new Options{Pitch=-3,Speed=1200,Reverse=true,StereoWidth=150,Bass=4,Treble=-2,CompressionThreshold=-20,CompressionRatio=4,Limiter=true,Agc=true,DiscordClientId="1586184579591704589",Headphone="AKG K52",Mono=true,Top=true,Preamp=4,Replay=true,Soundfont="á.sf2"};
+        config.RecordingFolder=Path.GetFullPath("Gravações teste");
         config.Save(Path.GetFullPath("settings-test.xml"));
         var restored=Options.Read("settings-test.xml");
-        Check(restored.Pitch==-3 && restored.Headphone=="AKG K52" && restored.Mono && restored.Top && restored.Replay && restored.Soundfont=="á.sf2" && restored.Preamp==4,"options");
+        Check(restored.RecordingFolder==config.RecordingFolder,"recording folder persistence");
+        Check(restored.Pitch==-3 && restored.Speed==1200 && restored.Reverse && restored.StereoWidth==150 && restored.Bass==4 && restored.Treble==-2 && restored.CompressionThreshold==-20 && restored.CompressionRatio==4 && restored.Limiter && restored.Agc && restored.DiscordClientId==config.DiscordClientId && restored.Headphone=="AKG K52" && restored.Mono && restored.Top && restored.Replay && restored.Soundfont=="á.sf2" && restored.Preamp==4,"options");
+        string cachePath=Path.GetFullPath("scan-test.tsv");
+        var scanCache=new LibraryScanCache(cachePath);
+        var firstScan=new TrackRow(Path.GetFullPath("tone.wav"));firstScan.Read(System.Threading.CancellationToken.None,scanCache);
+        firstScan.Db=-3.5;firstScan.Subtracks=4;firstScan.Subtrack=2;scanCache.Store(firstScan);scanCache.Save();
+        var cachedRow=new TrackRow(firstScan.FileName);
+        Check(new LibraryScanCache(cachePath).TryRead(cachedRow,System.Threading.CancellationToken.None) && cachedRow.Title==firstScan.Title && cachedRow.Length==firstScan.Length && cachedRow.Db==firstScan.Db && cachedRow.Subtracks==4 && cachedRow.Subtrack==2,"library scan cache");
         ApplyOptions(new Options{Retro=true,Theme=1},true);
         Render(main,"retro");
         ApplyOptions(new Options(),true);
         Render(main,"idle");
-        Import(new[]{Path.GetFullPath("tone.wav"),Path.GetFullPath("tone.wav")});
+        File.Copy("tone.wav","second.wav",true);
+        Import(new[]{Path.GetFullPath("tone.wav"),Path.GetFullPath("second.wav")});
         Check(audio.Loaded && audio.Duration==5 && audio.Bypassed,"load with DSP bypass");
         for(int i=0;i<10;i++)Check(audio.Band(i,0),"eq"+i);
         System.Threading.Thread.Sleep(120);
@@ -148,6 +187,11 @@ partial class Player {
         audio.Effects(-3,100);
         Check(Math.Abs(audio.CurrentLevel-.501187)<.002,"replaygain");
         Check(audio.EffectsActive,"compressor reverb");
+        Check(Math.Abs(PlaybackRemaining(9,10,200,false)-.5)<.001 &&
+            Math.Abs(PlaybackRemaining(1,10,200,true)-.5)<.001 &&
+            Math.Abs(PlaybackRemaining(9,10,1200,true)-.75)<.001,"crossfade time by direction and speed");
+        prefs.Speed=1200;prefs.Reverse=true;
+        Check(audio.ActiveSpeed==100 && !audio.ActiveReverse,"unprocessed track uses active normal playback settings");
         audio.Position=4.15;prefs.Crossfade=1;Tick();
         Check(current==1 && audio.Fading,"transition");
         audio.FinishFade();audio.Settings=new Options();
@@ -287,7 +331,15 @@ partial class Player {
         list.SelectedItem=entries[2];Remove();
         Check(entries.Count==2 && entries[0].FileName==waveFile && entries[1].FileName!=waveFile,"remove selected duplicate");
         Reset();Tab(false);Render(main,"tags");
-        var many=new string[384];for(int k=0;k<many.Length;k++)many[k]=Path.GetFullPath("tone.wav");
+        string batchFolder=Path.GetFullPath("scan-batch");Directory.CreateDirectory(batchFolder);
+        var many=new string[384];
+        for(int k=0;k<many.Length;k++){
+            many[k]=Path.Combine(batchFolder,"song-"+k.ToString("000")+".wav");
+            using(var w=new BinaryWriter(File.Create(many[k]))){
+                w.Write(0x46464952);w.Write(38);w.Write(0x45564157);w.Write(0x20746D66);w.Write(16);w.Write(65537);w.Write(44100);
+                w.Write(88200);w.Write(1048578);w.Write(0x61746164);w.Write(2);w.Write((short)0);
+            }
+        }
         int percent=0;bool cancelled=false;
         try{
             Import(many,false,(popup,value)=>{
@@ -325,7 +377,18 @@ partial class Player {
         Check(System.Threading.SpinWait.SpinUntil(()=>{lock(changes)return changes.Contains(incoming);},3000),"folder notification");
         StopWatchers();prefs.Folders="";
         MediaTests();
-        File.WriteAllText("test.log",result+" • resize + scopes"+(File.Exists("tone.mp3")?" + ICY radio":"")+" • pitch + mono + 26 headphones + AKG K52 + analyzer"+" • DSP bypass + cadence + cache + watcher"+" • settings + replaygain + DSP + crossfade • progress + cancel • dock + folder + WAVE + ATRAC1 + M3U/M3U8"+(File.Exists("demo.m4a")?" + M4A":""));
+        GameTests();
+        var liveProperty=typeof(Audio).GetProperty("Live");var liveSetter=liveProperty.GetSetMethod(true);
+        Check(liveSetter!=null,"live state test hook");
+        liveSetter.Invoke(audio,new object[]{true});
+        var liveOptions=new Options{Speed=1200,Pitch=5,Reverse=true};
+        ApplyOptions(liveOptions);
+        Check(audio.Live && prefs.Speed==1200 && prefs.Pitch==5 && prefs.Reverse,"live options retained for next local track");
+        string liveSettingsPath=Path.GetFullPath("live-options-test.xml");liveOptions.Save(liveSettingsPath);
+        var savedLiveOptions=Options.Read(liveSettingsPath);
+        Check(savedLiveOptions.Speed==1200 && savedLiveOptions.Pitch==5 && savedLiveOptions.Reverse,"live options persist for next local track");
+        liveSetter.Invoke(audio,new object[]{false});ApplyOptions(new Options(),true);
+        File.WriteAllText("test.log",result+" • resize + scopes"+(File.Exists("tone.mp3")?" + ICY radio":"")+" • pitch + speed 12x + reverse + mono + 26 headphones + AKG K52 + analyzer"+" • DSP bypass + cadence + cache + watcher"+" • settings + replaygain + DSP + crossfade • progress + cancel • dock + folder + WAVE + ATRAC1 + M3U/M3U8"+(File.Exists("demo.m4a")?" + M4A":""));
     }
 }
 

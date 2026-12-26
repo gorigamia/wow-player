@@ -24,6 +24,8 @@ class PanelWindow {
         Win=(Window)Read("Shell");
         Win.Height=height;
         Win.Title=name;
+        string icon=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"wow-player.ico");
+        if(File.Exists(icon))try{Win.Icon=new System.Windows.Media.Imaging.BitmapImage(new Uri(icon,UriKind.Absolute));}catch(Exception){}
         Body=(Grid)Win.FindName("Body");
         Actions=(StackPanel)Win.FindName("Actions");
         Caption=(TextBlock)Win.FindName("Caption");

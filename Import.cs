@@ -61,7 +61,7 @@ partial class Player {
                     path=uri.LocalPath;
                 }
                 path=Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file),path));
-                if(path.StartsWith(@"\\") || !extensions.Contains(Path.GetExtension(path)) || !File.Exists(path))continue;
+                if(path.StartsWith(@"\\") || !AcceptsFile(path) || !File.Exists(path))continue;
             }catch(ArgumentException){continue;}catch(NotSupportedException){continue;}catch(IOException){continue;}
             yield return path;
         }
@@ -126,12 +126,9 @@ partial class Player {
                 }
                 Status("Nenhum arquivo local compatível encontrado.");return;
             }
-            var todo=paths;
-            if(isList){
-                var existing=new HashSet<string>(files,StringComparer.OrdinalIgnoreCase);
-                todo=paths.Where(existing.Add).ToList();
-            }
-            bool startNew=!background && !isList && (!audio.Loaded || play && input.Length==1 && !Directory.Exists(input[0]));
+            var existing=new HashSet<string>(files,StringComparer.OrdinalIgnoreCase);
+            var todo=paths.Where(existing.Add).ToList();
+            bool startNew=!background && !isList && todo.Count>0 && (!audio.Loaded || play && input.Length==1 && !Directory.Exists(input[0]));
             bar.IsIndeterminate=false;
             int total=todo.Count;
             if(!isList && !background && (play || !stationMode)){group=null;search.Clear();Tab(false);}
@@ -140,14 +137,13 @@ partial class Player {
                     token.ThrowIfCancellationRequested();
                     title.Text=String.Format("Lendo tags   {0:0}%   ·   {1} de {2}",(int)(pos*100.0/total),pos,total);
                     detail.Text=Path.GetFileName(todo[pos]);
+                    int start=pos,count=Math.Min(32,total-pos);
                     var batch=await Task.Run(()=>{
-                        var items=new List<TrackRow>();
-                        var watch=System.Diagnostics.Stopwatch.StartNew();
-                        for(int j=pos;j<total && items.Count<96;j++){
+                        var items=new TrackRow[count];
+                        Parallel.For(0,count,new ParallelOptions{MaxDegreeOfParallelism=4,CancellationToken=token},offset=>{
                             token.ThrowIfCancellationRequested();
-                            var row=new TrackRow(todo[j]);row.Read(token);items.Add(row);
-                            if(watch.ElapsedMilliseconds>=80)break;
-                        }
+                            var row=new TrackRow(todo[start+offset]);row.Read(token,scanCache);items[offset]=row;
+                        });
                         return items;
                     },token);
                     token.ThrowIfCancellationRequested();
@@ -157,7 +153,7 @@ partial class Player {
                         files.Add(row.FileName);rows.Add(row);
                     }
                     if(pos==0 && startNew && (play || !radioActive))Start(first,play);
-                    pos+=batch.Count;bar.Value=100.0*pos/total;
+                    pos+=batch.Length;bar.Value=100.0*pos/total;
                     title.Text=String.Format("Lendo tags   {0}%   ·   {1} de {2}",(int)bar.Value,pos,total);
                     if(progress!=null)progress(window,(int)bar.Value);
                     await Dispatcher.Yield(DispatcherPriority.Background);

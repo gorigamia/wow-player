@@ -42,6 +42,7 @@ partial class Player {
         bar.Children.Add(EqButton("Editar","Alterar nome, endereço ou logo",()=>{if(SelectedStation!=null)EditStation(SelectedStation);else RadioDialog();}));
         bar.Children.Add(EqButton("Remover","Remover da lista",RemoveStation));
         bar.Children.Add(EqButton("Ouvir","Tocar a selecionada",PlayStation));
+        RecordingControls(bar);
         DockPanel.SetDock(bar,Dock.Top);stationPanel.Children.Add(bar);
         stationList.BorderThickness=new Thickness(0);
         stationList.SetResourceReference(Control.BackgroundProperty,"lcd");
